@@ -1,0 +1,66 @@
+#!/bin/bash
+# Build MasterTex in Release mode and make a self-contained MasterTex.app
+# (Qt libraries bundled inside), plus a .dmg to hand to other people.
+#
+#   ./deploy.sh                 # app + dmg in dist/
+#   ./deploy.sh --no-dmg        # app only
+#   QT_DIR=/path/to/Qt/6.x/macos ./deploy.sh   # use a specific Qt
+set -euo pipefail
+cd "$(dirname "$0")"
+
+MAKE_DMG=1
+[[ "${1:-}" == "--no-dmg" ]] && MAKE_DMG=0
+
+# ---- find Qt ---------------------------------------------------------------
+if [[ -z "${QT_DIR:-}" ]]; then
+    for c in "$HOME/Developer/Qt6/6.12.0/macos" $(ls -d "$HOME"/Qt/6.*/macos "$HOME"/Developer/Qt*/6.*/macos 2>/dev/null | sort -V -r); do
+        [[ -d "$c/lib/cmake/Qt6" ]] && { QT_DIR="$c"; break; }
+    done
+fi
+if [[ -z "${QT_DIR:-}" ]] && command -v brew >/dev/null && [[ -d "$(brew --prefix qt 2>/dev/null)" ]]; then
+    QT_DIR="$(brew --prefix qt)"
+fi
+if [[ -z "${QT_DIR:-}" ]]; then
+    echo "Could not find Qt 6. Run again with QT_DIR=/path/to/Qt/6.x/macos ./deploy.sh" >&2
+    exit 1
+fi
+echo "==> Using Qt at $QT_DIR"
+
+# ---- build -----------------------------------------------------------------
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DIR"
+cmake --build build-release -j"$(sysctl -n hw.ncpu)"
+
+# ---- bundle Qt into the app ------------------------------------------------
+rm -rf dist
+cmake --install build-release --prefix dist
+APP="dist/MasterTex.app"
+
+# Bundling rewrites library paths, which breaks code signatures; Apple Silicon
+# refuses to run unsigned code, so re-sign the whole bundle ad hoc.
+echo "==> Signing (ad hoc)"
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP" && echo "    signature OK"
+
+# ---- check nothing still points at the Qt install ----------------------------
+echo "==> Checking for links outside the bundle"
+BAD=0
+while IFS= read -r f; do
+    if otool -L "$f" 2>/dev/null | tail -n +2 | grep -q "$QT_DIR"; then
+        echo "    still linked to $QT_DIR: $f"; BAD=1
+    fi
+done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name '*.dylib' \))
+[[ $BAD == 0 ]] && echo "    OK: Qt is fully inside the app"
+
+du -sh "$APP"
+
+# ---- optional .dmg -----------------------------------------------------------
+if [[ $MAKE_DMG == 1 ]]; then
+    VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist" 2>/dev/null || echo 0)
+    STAGE=$(mktemp -d)
+    cp -R "$APP" "$STAGE/"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -volname MasterTex -srcfolder "$STAGE" -ov -format UDZO "dist/MasterTex-$VERSION.dmg" >/dev/null
+    rm -rf "$STAGE"
+    echo "==> dist/MasterTex-$VERSION.dmg"
+fi
+echo "==> Done: $APP"

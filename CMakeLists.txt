@@ -50,6 +50,7 @@ if(APPLE)
     set(MACOSX_BUNDLE_BUNDLE_NAME "MasterTex")
     set(MACOSX_BUNDLE_GUI_IDENTIFIER "org.mastertex.MasterTex")
     set(MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+    set(MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
     add_executable(MasterTex MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 else()
     add_executable(MasterTex ${SOURCES} ${HEADERS})
@@ -69,3 +70,21 @@ else()
     message(WARNING "MasterTex: Qt PDF not found — the built-in PDF pane is disabled. "
                     "Install it with the Qt Maintenance Tool (Additional Libraries > Qt PDF).")
 endif()
+
+# ---------------------------------------------------------------------------
+# Bundling: `cmake --install build --prefix dist` copies MasterTex.app into dist/
+# and puts the Qt frameworks and plugins it needs inside the bundle
+# (Contents/Frameworks, Contents/PlugIns), so it runs on a Mac without Qt.
+# Uses Qt's own deployment support (macdeployqt on macOS). See deploy.sh.
+# ---------------------------------------------------------------------------
+include(GNUInstallDirs)
+install(TARGETS MasterTex
+    BUNDLE  DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+qt_generate_deploy_app_script(
+    TARGET MasterTex
+    OUTPUT_SCRIPT mastertex_deploy_script
+    NO_UNSUPPORTED_PLATFORM_ERROR
+)
+install(SCRIPT ${mastertex_deploy_script})

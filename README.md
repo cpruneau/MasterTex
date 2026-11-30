@@ -31,6 +31,23 @@ To check how MasterTex reads a project without opening the GUI:
 build/MasterTex.app/Contents/MacOS/MasterTex --dump /path/to/your/main.tex
 ```
 
+## Standalone app (Qt bundled)
+
+To get a `MasterTex.app` that runs on any Mac, including one without Qt installed:
+
+```sh
+cd ~/Developer/MasterTex
+./deploy.sh            # dist/MasterTex.app and dist/MasterTex-<version>.dmg
+./deploy.sh --no-dmg   # app only
+QT_DIR=~/Qt/6.12.0/macos ./deploy.sh   # if Qt is not found automatically
+```
+
+It builds a Release version in `build-release/` and runs `cmake --install`, which uses Qt's
+deployment support (macdeployqt) to copy the Qt frameworks and plugins into the app.
+Then it re-signs the app ad hoc and checks that nothing still links to your Qt install.
+The app is not notarized, so on another Mac you need to right-click it and choose Open
+the first time you start it.
+
 ## Project layouts
 
 Chosen in File › New Project… (and changeable in Options › Project Layout…, or by clicking
