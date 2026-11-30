@@ -12,6 +12,7 @@
 #include "Restructure.h"
 #include "RestructureDialog.h"
 #include "BookToolsUi.h"
+#include "Dialogs.h"
 #ifdef MASTERTEX_HAS_PDF
 #include "PdfViewer.h"
 #endif
@@ -44,6 +45,7 @@
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QToolBar>
+#include <QToolButton>
 #include <QToolButton>
 #include <QMenu>
 #include <QTreeView>
@@ -191,6 +193,12 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
 
     m_status = new QLabel(this);
     statusBar()->addPermanentWidget(m_status);
+    m_layoutButton = new QToolButton(this);
+    m_layoutButton->setAutoRaise(true);
+    m_layoutButton->setToolTip(tr("How this book keeps its files — click to change"));
+    connect(m_layoutButton, &QToolButton::clicked, this, [this]() { chooseProjectLayout(); });
+    statusBar()->addPermanentWidget(m_layoutButton);
+    m_layoutButton->hide();
 
     createDocks();
     createMenus();
@@ -259,6 +267,8 @@ void MainWindow::createDocks()
         menu.addAction(tr("Open with Default App"), this, [fi]() {
             QDesktopServices::openUrl(QUrl::fromLocalFile(fi.absoluteFilePath()));
         });
+        menu.addSeparator();
+        menu.addAction(tr("Rename…"), this, [this, fi]() { renameInBrowser(fi.absoluteFilePath()); });
         menu.exec(m_fileView->viewport()->mapToGlobal(p));
     });
     auto *filesDock = new QDockWidget(tr("Files"), this);
@@ -271,6 +281,7 @@ void MainWindow::createDocks()
     connect(m_structure, &StructurePanel::openLocation, this, [this](const QString &f, int l) { openFile(f, l); });
     connect(m_structure, &StructurePanel::openLocationInNewWindow, this, &MainWindow::openLocationInNewWindow);
     connect(m_structure, &StructurePanel::restructureRequested, this, &MainWindow::restructure);
+    connect(m_structure, &StructurePanel::renameRequested, this, &MainWindow::renameInBrowser);
     auto *structDock = new QDockWidget(tr("Structure"), this);
     structDock->setObjectName("StructureDock");
     structDock->setWidget(m_structure);
@@ -427,6 +438,9 @@ void MainWindow::setProject(const QString &masterFile)
     connect(m_project, &Project::changed, this, &MainWindow::updateIssues);
     m_structure->setProject(m_project);
     m_checks->setMaster(m_project->masterFile());
+    m_layout = Restructure::loadLayout(m_project->rootDir());
+    m_checks->setLayout(m_layout);
+    updateLayoutLabel();
 
     const QString root = m_project->rootDir();
     m_fsModel->setRootPath(root);
@@ -854,7 +868,7 @@ void MainWindow::wizardChapter()
 {
     if (!m_project) { statusBar()->showMessage(tr("Open a project first."), 4000); return; }
     QString created;
-    const QString snippet = Wizards::chapterFile(this, m_project->rootDir(), &created);
+    const QString snippet = Wizards::chapterFile(this, m_project->rootDir(), &created, m_layout);
     if (snippet.isEmpty()) return;
     insert(snippet);
     if (!created.isEmpty()) openFile(created, 3);
@@ -1007,11 +1021,12 @@ void MainWindow::restructure()
     const Restructure::Model model = Restructure::build(m_project->masterFile());
     QApplication::restoreOverrideCursor();
 
-    RestructureDialog dlg(model, this);
+    RestructureDialog dlg(model, m_layout, this);
+    dlg.setApplier([this](const Restructure::Plan &p) { return applyPlan(p); });
     if (dlg.exec() != QDialog::Accepted) return;
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const Restructure::Result r = Restructure::apply(model, dlg.plan(), dlg.gitCommit());
+    const Restructure::Result r = Restructure::apply(dlg.model(), dlg.plan(), dlg.gitCommit());
     QApplication::restoreOverrideCursor();
     if (!r.ok) {
         QMessageBox::critical(this, tr("Restructure"),
@@ -1054,6 +1069,50 @@ void MainWindow::undoRestructure()
     statusBar()->showMessage(tr("Restructure undone — the book is back as it was."), 8000);
 }
 
+void MainWindow::newProject()
+{
+    const QString master = Dialogs::newProject(this);
+    if (master.isEmpty()) return;
+    if (m_project) newWindow(master);
+    else setProject(master);
+    statusBar()->showMessage(tr("New book created: %1").arg(QDir::toNativeSeparators(QFileInfo(master).absolutePath())), 8000);
+}
+
+void MainWindow::chooseProjectLayout()
+{
+    if (!ensureProject()) return;
+    Restructure::Layout l = m_layout;
+    if (!Dialogs::chooseLayout(this, m_project->name(), &l)) return;
+    if (!Restructure::saveLayout(m_project->rootDir(), l)) {
+        QMessageBox::warning(this, tr("Project Layout"), tr("Could not save the layout in %1/.mastertex").arg(m_project->rootDir()));
+        return;
+    }
+    m_layout = l;
+    m_checks->setLayout(l);
+    updateLayoutLabel();
+}
+
+void MainWindow::updateLayoutLabel()
+{
+    if (!m_project) { m_layoutButton->hide(); return; }
+    bool stored = false;
+    Restructure::loadLayout(m_project->rootDir(), &stored);
+    m_layoutButton->setText(tr("Layout: %1%2").arg(Restructure::layoutName(m_layout), stored ? QString() : tr(" (detected)")));
+    m_layoutButton->show();
+}
+
+QString MainWindow::figureStartDir() const
+{
+    if (!m_project) return {};
+    const QString root = m_project->rootDir();
+    if (m_layout == Restructure::Layout::Classic) return root + "/Figures";
+    if (m_layout == Restructure::Layout::Master)
+        if (CodeEditor *e = currentEditor())
+            for (QString d = QFileInfo(e->filePath()).absolutePath(); d.startsWith(root) && d != root; d = QFileInfo(d).absolutePath())
+                if (QFileInfo::exists(d + "/main.tex")) return QFileInfo::exists(d + "/Figures") ? d + "/Figures" : d;
+    return root;
+}
+
 bool MainWindow::applyPlan(const Restructure::Plan &plan)
 {
     if (!m_project || plan.isEmpty()) return false;
@@ -1072,6 +1131,55 @@ bool MainWindow::applyPlan(const Restructure::Plan &plan)
     statusBar()->showMessage(tr("%1: %n file(s) changed. Tools › Undo Last Book-Wide Change puts them back.", nullptr,
                                 int(r.changedFiles.size())).arg(plan.title), 10000);
     return true;
+}
+
+void MainWindow::renameInBrowser(const QString &path)
+{
+    const QFileInfo fi(path);
+    const bool inBook = m_project && (path.startsWith(m_project->rootDir() + "/"));
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Rename"),
+        fi.isDir() ? tr("New name for the folder %1:").arg(fi.fileName()) : tr("New name for %1:").arg(fi.fileName()),
+        QLineEdit::Normal, fi.fileName(), &ok).trimmed();
+    if (!ok || name.isEmpty() || name == fi.fileName()) return;
+
+    if (!inBook) {
+        // Not part of an open book: a plain rename.
+        if (name.contains('/')) return;
+        const QString to = fi.absolutePath() + "/" + name;
+        if (QFileInfo::exists(to) && name.compare(fi.fileName(), Qt::CaseInsensitive) != 0) {
+            QMessageBox::warning(this, tr("Rename"), tr("%1 exists already.").arg(name));
+            return;
+        }
+        if (!saveAll()) return;
+        if (!(fi.isDir() ? QDir().rename(path, to) : QFile::rename(path, to))) {
+            QMessageBox::warning(this, tr("Rename"), tr("Could not rename %1.").arg(fi.fileName()));
+            return;
+        }
+        afterFilesChanged({{QDir::cleanPath(path), QDir::cleanPath(to)}}, {});
+        return;
+    }
+
+    if (!saveAll()) return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const Restructure::Model model = Restructure::build(m_project->masterFile());
+    const Restructure::Plan plan = Restructure::renamePlan(model, path, name);
+    QApplication::restoreOverrideCursor();
+    if (!plan.errors.isEmpty()) {
+        QMessageBox::warning(this, tr("Rename"), plan.errors.join('\n'));
+        return;
+    }
+    // Ask only when other files change too (references) or there is something to warn about.
+    if (plan.steps.size() > 1 || !plan.warnings.isEmpty()) {
+        QStringList lines = plan.steps;
+        for (const QString &w : plan.warnings) lines << "⚠ " + w;
+        if (lines.size() > 25) { const int more = int(lines.size()) - 24; lines = lines.mid(0, 24); lines << tr("… and %1 more").arg(more); }
+        if (QMessageBox::question(this, tr("Rename"),
+                tr("Rename and update the references to it?\n\n%1\n\nTools › Undo Last Book-Wide Change puts it all back.")
+                    .arg(lines.join('\n'))) != QMessageBox::Yes)
+            return;
+    }
+    applyPlan(plan);
 }
 
 void MainWindow::replaceInAllFiles()

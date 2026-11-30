@@ -12,12 +12,24 @@
 //             on failure, and undoLast() can restore the book exactly.
 
 #include <QHash>
+#include <QSet>
 #include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
 namespace Restructure {
+
+// How a book keeps its files.
+//  Classic:   Figures/ and Papers/ in the base folder; chapter files in Chapters/.
+//  Master:    every folder of the tree (part, chapter) holds its main.tex plus
+//             Figures/ and Ancillary/ (papers, notes …); sections are files in it.
+//  FreeStyle: the author arranges files; MasterTex never moves files or folders.
+enum class Layout { Classic, Master, FreeStyle };
+Layout loadLayout(const QString &root, bool *stored = nullptr);   // stored, else detected
+Layout detectLayout(const QString &root);
+bool saveLayout(const QString &root, Layout layout);
+QString layoutName(Layout l);
 
 enum class Kind {
     Master,     // the master .tex file (root)
@@ -69,16 +81,20 @@ struct Relocation {
 };
 
 struct Plan {
+    QStringList createDirs;  // folders to create (absolute), e.g. Figures/ and Ancillary/ of a new chapter
     QString title;           // what this change is, for the journal and Undo ("Restructure", "Rebase labels" …)
     QStringList steps;       // human-readable, in order
     QStringList errors;      // any error blocks applying
     QStringList warnings;
     QHash<QString, QString> newContents;   // original path -> new full text
     QVector<Relocation> relocations;
-    bool isEmpty() const { return newContents.isEmpty() && relocations.isEmpty(); }
+    bool isEmpty() const { return newContents.isEmpty() && relocations.isEmpty() && createDirs.isEmpty(); }
 };
 
-Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures);
+// `split`: headings written inside a file that should get their own file even
+// if they don't move.
+Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures,
+              Layout layout = Layout::Master, const QSet<int> &split = {});
 
 struct Result {
     bool ok = false;
@@ -98,5 +114,32 @@ Result undo(const QString &journalDir);
 QStringList editedSince(const QString &journalDir);
 
 bool isGitRepo(const QString &root);
+
+// Missing files (red entries of the Restructure tree).
+//  findMissing():  files anywhere in the book folder with the expected name
+//                  (exact name first, then the same name in another case), nearest first.
+//  createMissing(): a plan that writes the file where the book expects it (with
+//                  Figures/ and Ancillary/ for a new folder in the Master layout).
+//  moveIntoPlace(): a plan that moves a found file to the expected place and
+//                  points any other \input/\include of it to the new place.
+// Both plans go through apply(), so Undo Last Book-Wide Change reverses them.
+QStringList findMissing(const Model &m, const Node &missing);
+// True for the master and every file the book includes (those are in their place).
+bool usedByBook(const Model &m, const QString &path);
+Plan createMissing(const Model &m, const Node &missing, const QString &text, Layout layout);
+Plan moveIntoPlace(const Model &m, const Node &missing, const QString &found);
+// Renaming a file or folder of the book (Files browser › Rename…): every
+// \input, \include, \subfile, \includegraphics, \includepdf, \addbibresource,
+// \bibliography … that points at it (or into it) is updated too.
+Plan renamePlan(const Model &m, const QString &path, const QString &newName);
+
+// Folders of the book's tree (the master's folder and every folder holding a part,
+// chapter or section file) that have no `sub` folder (Figures, Ancillary …) yet:
+// a plan that creates them.
+Plan addFoldersPlan(const Model &m, const QString &sub);
+
+// Guesses for the new file's first heading: level (0 part … 4 subsubsection) and title.
+int guessLevel(const Model &m, const Node &missing);
+QString guessTitle(const Node &missing);
 
 } // namespace Restructure

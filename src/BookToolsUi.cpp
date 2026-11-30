@@ -275,7 +275,7 @@ ChecksPanel::ChecksPanel(QWidget *parent) : QWidget(parent)
     button(tr("Check Eqs"), [this]() { runCheck(BookTools::CheckKind::Equations); });
     button(tr("Check Tabs"), [this]() { runCheck(BookTools::CheckKind::Tables); });
     button(tr("Check Figs"), [this]() { runCheck(BookTools::CheckKind::Figures); });
-    button(tr("Figure Files"), [this]() { runFigureFiles(); });
+    button(tr("Figure && Ancillary Files"), [this]() { runFigureFiles(); });
     m_commented = new QCheckBox(tr("Include commented-out chapters"));
     bar->addWidget(m_commented);
     bar->addStretch();
@@ -332,11 +332,14 @@ void ChecksPanel::runFigureFiles()
 {
     if (m_master.isEmpty()) { m_title->setText(tr("Open a project first.")); return; }
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    m_figIssues = BookTools::checkFigureFiles(m_master, {}, m_commented->isChecked());
+    m_figIssues = BookTools::checkFigureFiles(m_master, {}, m_commented->isChecked(), m_layout);
     QApplication::restoreOverrideCursor();
     m_tree->clear();
     const QHash<QString, QString> names = {{"missing", tr("Missing image files")}, {"misplaced", tr("Images in another chapter's folder")},
-                                           {"shared", tr("Images shared by several chapters")}, {"unused", tr("Images not used anywhere")}};
+                                           {"shared", tr("Images shared by several chapters")}, {"unused", tr("Images not used anywhere")},
+                                           {"ancillary", m_layout == Restructure::Layout::Classic
+                                                             ? tr("Papers and notes outside Papers/")
+                                                             : tr("Papers and notes outside their folder's Ancillary/")}};
     QHash<QString, QTreeWidgetItem *> groups;
     int fixable = 0;
     for (int i = 0; i < m_figIssues.size(); ++i) {
@@ -362,7 +365,7 @@ void ChecksPanel::runFigureFiles()
         g->setExpanded(g->childCount() <= 30);
     }
     m_fix->setVisible(fixable > 0);
-    m_title->setText(tr("Figure files: %n issue(s)", nullptr, int(m_figIssues.size())) +
+    m_title->setText(tr("Figure & ancillary files (%1 layout): %n issue(s)", nullptr, int(m_figIssues.size())).arg(Restructure::layoutName(m_layout)) +
                      (fixable ? tr("; %n can be fixed — uncheck any you want to leave, then Fix Checked.", nullptr, fixable) : QString()));
 }
 

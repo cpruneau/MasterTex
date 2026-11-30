@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <functional>
 
-enum Roles { FileRole = Qt::UserRole + 1, LineRole };
+enum Roles { FileRole = Qt::UserRole + 1, LineRole, RenameRole };   // RenameRole: the file Rename… acts on
 
 static QString keyPath(QTreeWidgetItem *it)
 {
@@ -130,6 +130,13 @@ void StructurePanel::showContextMenu(QTreeWidget *tree, const QPoint &pos)
         menu.addAction(tr("Open in New Window"), this, [=]() { emit openLocationInNewWindow(f, line); });
         menu.addSeparator();
     }
+    const QString target = it->data(0, RenameRole).toString();
+    // The master file can't be renamed from here (it is the project itself).
+    if (!target.isEmpty() && QFileInfo::exists(target) && !(m_project && target == m_project->masterFile())) {
+        menu.addAction(tr("Rename File “%1”…").arg(QFileInfo(target).fileName()), this,
+                       [this, target]() { emit renameRequested(target); });
+        menu.addSeparator();
+    }
     menu.addAction(tr("Expand All"), tree, &QTreeWidget::expandAll);
     menu.addAction(tr("Collapse All"), tree, &QTreeWidget::collapseAll);
     menu.exec(tree->viewport()->mapToGlobal(pos));
@@ -184,6 +191,7 @@ void StructurePanel::buildOutline()
         }
         if (!e.label.isEmpty()) text += QString("  [%1]").arg(e.label);
         auto *item = makeItem(text, e.loc);
+        item->setData(0, RenameRole, e.loc.file);
         if (e.level <= 1) item->setFont(0, bold);
         if (e.level == 10) {
             item->setForeground(0, QColor(e.kind == EntryKind::Figure ? "#2a7ab0" : "#8a6d00"));
@@ -195,6 +203,7 @@ void StructurePanel::buildOutline()
                     gi->setToolTip(0, tr("Image not found"));
                 } else {
                     gi->setToolTip(0, resolved);
+                    gi->setData(0, RenameRole, resolved);
                 }
                 item->addChild(gi);
             }
@@ -218,6 +227,7 @@ static void addIncludeNode(QTreeWidgetItem *parent, const IncludeNode &n, const 
 {
     QString shown = QDir(root).relativeFilePath(n.path);
     auto *it = makeItem(shown, n.from.file.isEmpty() ? SourceLoc{n.path, 1} : SourceLoc{n.path, 1}, icon);
+    if (n.exists) it->setData(0, RenameRole, n.path);
     if (!n.exists) {
         it->setForeground(0, Qt::red);
         it->setToolTip(0, QObject::tr("Missing — included from %1:%2")
@@ -251,6 +261,7 @@ void StructurePanel::buildFiles()
     for (const QString &b : d.bibFiles) {
         auto *it = makeItem(QDir(root).relativeFilePath(b), SourceLoc{b, 1}, fileIcon);
         if (!QFileInfo::exists(b)) it->setForeground(0, Qt::red);
+        else it->setData(0, RenameRole, b);
         bibs->addChild(it);
     }
     state.restore(m_files, 10);
@@ -342,7 +353,10 @@ void StructurePanel::buildReferences()
         const GraphicUse *first = it->first();
         auto *gi = makeItem(QString("%1   — %2 use(s)").arg(it.key()).arg(it->size()), first->loc);
         if (first->resolved.isEmpty()) gi->setForeground(0, Qt::red);
-        else gi->setToolTip(0, first->resolved);
+        else {
+            gi->setToolTip(0, first->resolved);
+            gi->setData(0, RenameRole, first->resolved);
+        }
         for (const GraphicUse *g : *it) gi->addChild(makeItem(tr("used at %1").arg(where(g->loc)), g->loc));
         imgs->addChild(gi);
     }

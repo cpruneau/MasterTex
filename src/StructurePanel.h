@@ -27,6 +27,7 @@ signals:
     void openLocation(const QString &file, int line);
     void openLocationInNewWindow(const QString &file, int line);
     void restructureRequested();
+    void renameRequested(const QString &path);   // a file of the book (section file, figure, .bib …)
 
 private:
     QTreeWidget *makeTree();

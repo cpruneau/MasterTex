@@ -31,6 +31,20 @@ To check how MasterTex reads a project without opening the GUI:
 build/MasterTex.app/Contents/MacOS/MasterTex --dump /path/to/your/main.tex
 ```
 
+## Project layouts
+
+Chosen in File › New Project… (and changeable in Options › Project Layout…, or by clicking
+"Layout: …" in the status bar). Stored in `.mastertex/project.json` inside the book.
+
+- **Classic** (small projects): all figures in `Figures/`, all papers and other material in `Papers/`,
+  in the base folder; chapter files in `Chapters/`.
+- **Master** (large projects): every part and chapter is a folder with its `main.tex`, a `Figures/`
+  folder and an `Ancillary/` folder (reference papers, notes …); sections are .tex files in it.
+- **FreeStyle**: you arrange the files; MasterTex never moves files or folders.
+
+Existing books without a stored layout get one detected (folders with a chapter `main.tex` → Master,
+a base `Figures/` → Classic, otherwise FreeStyle).
+
 ## What milestone 1 does
 
 - **Projects**: File > Open Project… and choose the master `.tex`. MasterTex follows
@@ -66,7 +80,24 @@ build/MasterTex.app/Contents/MacOS/MasterTex --dump /path/to/your/main.tex
   \ref and \cite need no change. Items keep their compiled/commented-out state.
   Every restructure is journaled in `.mastertex/restructure/` inside the book: if anything fails it
   rolls back, and Tools › Undo Last Restructure restores the book exactly. In a Git repository it also
-  commits before and after. Headings written inside a file (marked 🔒) can't be moved yet.
+  commits before and after. Headings written inside a file move too: their text (down to the next
+  heading of the same level) gets a file of its own, placed according to the layout (Master: a .tex
+  file in the chapter folder, or a new folder with Figures/ and Ancillary/ when it becomes a chapter;
+  Classic: Chapters/; FreeStyle: beside the old file). Right-click › Put in Its Own File splits without
+  moving.
+  A missing file (red) can be fixed from the tree: double-click it (or right-click › Create or Find
+  Missing File…). Either create it where the book expects it (first heading guessed from its
+  neighbours, optional `% !TEX root` line, draft text, Lorem ipsum; Figures/ and Ancillary/ for a new
+  chapter folder in the Master layout), or Search the Book for a file of that name — files the book
+  already uses are never offered — or Browse… for it anywhere on the Mac, and move it into place (other \input lines pointing at it follow).
+  Both are journaled like any book-wide change.
+  **Add Figures Folders** / **Add Ancillary Folders** create `Figures/` or `Ancillary/` in every folder of
+  the book (base folder, parts, chapters, section folders) that has none yet.
+- **Rename…** (right-click in the Files browser): renames a file or folder of the book and updates every
+  `\input`, `\include`, `\subfile`, `\includegraphics`, `\includepdf`, `\bibliography`, `\addbibresource` …
+  that points at it or into it. Journaled, so Undo Last Book-Wide Change puts it back.
+  The same **Rename File “…”…** is in the Structure pane's right-click menu (Outline, Files and
+  References tabs): it renames the file holding a section, an included file, a .bib file or an image.
 - **Replace in All Files** (Edit, Shift+Cmd+F): search the whole book (optionally every .tex in the
   folder), see every match with a checkbox, replace the checked ones in one undoable step.
 - **Rebase Labels** (Edit › Rebase Labels): rebuild labels as `type:Chapter:Section:Subsection:Name`, each level
@@ -78,8 +109,9 @@ build/MasterTex.app/Contents/MacOS/MasterTex --dump /path/to/your/main.tex
   the nearest definition. A review list goes to the Checks pane.
 - **Checks pane** (Tools › Checks): Check Eqs / Tabs / Figs (no label, label before caption, missing
   caption, references to missing labels or to commented-out chapters, duplicates, unused labels) and
-  Figure Files (missing images — with the right file found by name and path, images living in another
-  chapter's folder, shared and unused images), with Fix Checked.
+  Figure & Ancillary Files (missing images — with the right file found by name and path; images in the
+  wrong place for the layout; shared and unused images; papers and notes outside Ancillary/ (Master) or
+  Papers/ (Classic)), with Fix Checked.
 - All book-wide changes (restructure, rebase, replace in all files, figure fixes) are journaled:
   Tools › Undo Last Book-Wide Change restores them exactly.
 - **Issues** (bottom): missing files and images, duplicate labels, undefined references,
@@ -118,6 +150,7 @@ build/MasterTex.app/Contents/MacOS/MasterTex --dump /path/to/your/main.tex
 | `src/DocumentManager.*` | One shared document per file, atomic save, autosave/recovery |
 | `src/Project.*` | Parser and linked project model (outline, includes, labels, refs, cites, images, issues) |
 | `src/StructurePanel.*` | Outline / Files / References browser |
+| `src/Restructure.*`, `src/RestructureDialog.*`, `src/MissingFileDialog.*` | Restructure engine, its window, missing-file fixes |
 | `src/MainWindow.*` | Windows, menus, toolbars, docks, build |
 | `src/CodeEditor.*`, `src/LatexHighlighter.*` | Editor with line numbers and LaTeX highlighting |
 | `src/Wizards.*`, `src/SymbolPanel.*`, `src/SettingsDialog.*` | Wizards, symbol panes, settings |

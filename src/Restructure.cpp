@@ -327,7 +327,65 @@ Tree originalTree(const Model &m)
 
 bool isMovable(const Node &n)
 {
+    if (n.kind == Kind::Heading) return n.level >= 0 && n.level <= 4;   // moved by giving it its own file
     return (n.kind == Kind::Unit || n.kind == Kind::Container) && !n.lockedLine && QFileInfo::exists(n.target);
+}
+
+QString layoutName(Layout l)
+{
+    switch (l) {
+    case Layout::Classic: return "Classic";
+    case Layout::Master: return "Master";
+    case Layout::FreeStyle: return "FreeStyle";
+    }
+    return {};
+}
+
+Layout detectLayout(const QString &root)
+{
+    // Master: some folder below the root has a main.tex that starts a chapter or part.
+    static const QRegularExpression unit(R"(^[^%\n]*\\(chapter|part)\*?\s*[\[{])", QRegularExpression::MultilineOption);
+    QDirIterator it(root, {"main.tex"}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString p = clean(it.next());
+        if (p.contains("/.mastertex/") || dirOf(p) == root) continue;
+        if (unit.match(readText(p)).hasMatch()) return Layout::Master;
+    }
+    if (QFileInfo(root + "/Figures").isDir()) return Layout::Classic;
+    return Layout::FreeStyle;
+}
+
+Layout loadLayout(const QString &root, bool *stored)
+{
+    QFile f(root + "/.mastertex/project.json");
+    if (f.open(QIODevice::ReadOnly)) {
+        const QString l = QJsonDocument::fromJson(f.readAll()).object().value("layout").toString();
+        if (stored) *stored = true;
+        if (l == "Classic") return Layout::Classic;
+        if (l == "FreeStyle") return Layout::FreeStyle;
+        if (l == "Master") return Layout::Master;
+    }
+    if (stored) *stored = false;
+    return detectLayout(root);
+}
+
+static void ensureMastertexDir(const QString &root)
+{
+    QDir().mkpath(root + "/.mastertex");
+    // Journals are private; the project settings travel with the book (e.g. in Git).
+    const QString gi = root + "/.mastertex/.gitignore";
+    const QString want = "*\n!.gitignore\n!project.json\n";
+    if (readText(gi) != want) writeText(gi, want, nullptr);
+}
+
+bool saveLayout(const QString &root, Layout layout)
+{
+    ensureMastertexDir(root);
+    QJsonObject o;
+    QFile in(root + "/.mastertex/project.json");
+    if (in.open(QIODevice::ReadOnly)) { o = QJsonDocument::fromJson(in.readAll()).object(); in.close(); }
+    o["layout"] = layoutName(layout);
+    return writeText(root + "/.mastertex/project.json", QString::fromUtf8(QJsonDocument(o).toJson()), nullptr);
 }
 
 bool isGitRepo(const QString &root)
@@ -357,6 +415,11 @@ struct Planner {
     QSet<int> moved;
     int nextLineId = 1000000;
     QHash<QString, QString> textCache;
+    QHash<int, QString> extracted;      // heading node -> the new file that now holds its text
+    QSet<QString> plannedFiles;         // new files (to keep names unique)
+    Layout layout = Layout::Master;
+
+    bool isLineNode(int id) const { return node(id).kind != Kind::Heading || extracted.contains(id); }
 
     const QString &text(const QString &path)
     {
@@ -413,6 +476,7 @@ struct Planner {
     // Where a parent's content lives.
     QString fileOf(int parentId) const
     {
+        if (extracted.contains(parentId)) return extracted.value(parentId);
         const Node &p = node(parentId);
         return p.kind == Kind::Heading ? p.file : p.target;
     }
@@ -434,7 +498,8 @@ struct Planner {
     {
         int end = int(text(h.file).count('\n'));   // last line index
         for (const Node &o : m.nodes)
-            if (o.kind == Kind::Heading && o.file == h.file && o.line > h.line && o.level <= h.level)
+            if ((o.kind == Kind::Heading || o.kind == Kind::Unit || o.kind == Kind::Container)
+                && o.file == h.file && o.line > h.line && o.level <= h.level)
                 end = qMin(end, o.line - 1);
         const int ed = endDocumentLine(h.file);
         if (ed >= 0 && ed > h.line) end = qMin(end, ed - 1);
@@ -502,9 +567,31 @@ static QString shiftHeadings(const QString &text, int delta, int *count, QString
     return out;
 }
 
-Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
+// Short file names from a heading title: its first two significant words, then
+// three, then four (used in turn when a name is already taken).
+static QStringList fileNamesFromTitle(const QString &title)
+{
+    QString t = title;
+    t.remove(QRegularExpression(R"(\$[^$]*\$)"));
+    t.replace(QRegularExpression(R"(\\[A-Za-z@]+\*?)"), " ");
+    static const QSet<QString> stop = {"a", "an", "the", "of", "and", "or", "for", "in", "on", "to", "with",
+                                       "from", "by", "at", "as", "its", "is", "are", "how", "why", "what"};
+    QStringList words;
+    for (const QString &w : t.split(QRegularExpression(R"([^A-Za-z0-9]+)"), Qt::SkipEmptyParts))
+        if (!stop.contains(w.toLower())) words << w.left(1).toUpper() + w.mid(1);
+    QStringList out;
+    for (int n = 2; n <= 4 && n <= qMax(2, int(words.size())); ++n) {
+        const QString name = words.mid(0, n).join("").left(40);
+        if (!name.isEmpty() && !out.contains(name)) out << name;
+    }
+    if (out.isEmpty()) out << "Section";
+    return out;
+}
+
+Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures, Layout layout, const QSet<int> &split)
 {
     Planner P(m, tree);
+    P.layout = layout;
     Plan &plan = P.plan;
 
     for (auto it = tree.cbegin(); it != tree.cend(); ++it)
@@ -577,6 +664,19 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         }
     }
 
+    for (int id : split)
+        if (id > 0 && id < m.nodes.size() && P.node(id).kind == Kind::Heading) P.moved.insert(id);
+    for (int id : P.moved) {
+        if (P.node(id).kind != Kind::Heading) continue;
+        std::function<bool(int)> movedBelow = [&](int nid) -> bool {
+            for (int c : P.node(nid).children) if (P.moved.contains(c) || movedBelow(c)) return true;
+            return false;
+        };
+        if (movedBelow(id))
+            plan.errors << QString("“%1” is moved or split while something inside it moves too — please do one, "
+                                   "Apply, then the other.").arg(P.node(id).title);
+    }
+
     if (P.moved.isEmpty()) {
         if (plan.errors.isEmpty()) plan.steps << "No changes yet — drag items in the tree to rearrange the book.";
         return plan;
@@ -593,13 +693,74 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         const int np = P.newParent.value(id);
         const QString destFile = P.fileOf(np);
 
-        // Take the line out of its old place.
-        const auto oldLoc = P.lineLoc.value(id);
-        QVector<LineRec> &src = P.linesOf(oldLoc.first);
-        const int si = P.indexOfId(src, oldLoc.second);
-        if (si < 0) { plan.errors << QString("Internal error locating the line for “%1”.").arg(u.title); continue; }
-        QString text = src[si].text;
-        src[si].removed = true;
+        QString text;
+        QPair<QString, int> oldLoc;
+        if (u.kind == Kind::Heading) {
+            // Its text (heading down to the next heading of the same level) goes into a file of its own.
+            const int endId = P.regionEnd(u);
+            QVector<LineRec> &src = P.linesOf(u.file);
+            const int a = P.indexOfId(src, u.line), b = P.indexOfId(src, endId);
+            if (a < 0 || b < a) { plan.errors << QString("Internal error locating the text of “%1”.").arg(u.title); continue; }
+            QVector<LineRec> block;
+            for (int k = a; k <= b; ++k) {
+                if (!src[k].removed) block << src[k];
+                src[k].removed = true;
+            }
+            // (the removed lines stay as anchors for neighbouring insertions)
+            const int lvl = int(std::lround(newLevel.value(id)));
+            const QString destParentFile = P.fileOf(np);
+            QString dir;
+            const QStringList names = fileNamesFromTitle(u.title);
+            QString name = names.first();
+            if (layout == Layout::Master && lvl <= 1) {
+                QHash<QString, int> votes;
+                for (int s2 : tree.value(np)) {
+                    const Node &sn = P.node(s2);
+                    if (s2 != id && sn.kind != Kind::Heading && isMovable(sn) && !P.moved.contains(s2)) votes[P.home(sn)]++;
+                }
+                QString destHome = dirOf(destParentFile);
+                int best = 0;
+                for (auto v = votes.cbegin(); v != votes.cend(); ++v) if (v.value() > best) { best = v.value(); destHome = v.key(); }
+                auto takenFolder = [&](const QString &f) { return QFileInfo::exists(f) || P.plannedFiles.contains(f + "/main.tex"); };
+                QString folder;
+                for (const QString &cand : names) if (!takenFolder(destHome + "/" + cand)) { folder = destHome + "/" + cand; break; }
+                for (int n2 = 2; folder.isEmpty(); ++n2)
+                    if (!takenFolder(destHome + "/" + name + QString::number(n2))) folder = destHome + "/" + name + QString::number(n2);
+                dir = folder;
+                name = "main";
+                plan.createDirs << folder + "/Figures" << folder + "/Ancillary";
+            } else if (layout == Layout::Classic && lvl <= 1) {
+                dir = m.root + "/Chapters";
+            } else if (layout == Layout::FreeStyle) {
+                dir = dirOf(u.file);
+            } else {
+                dir = dirOf(destParentFile);
+            }
+            auto takenFile = [&](const QString &f) { return QFileInfo::exists(f) || P.plannedFiles.contains(f); };
+            QString newFile;
+            if (name == "main") newFile = clean(dir + "/main.tex");
+            else for (const QString &cand : names) if (!takenFile(clean(dir + "/" + cand + ".tex"))) { newFile = clean(dir + "/" + cand + ".tex"); break; }
+            for (int n2 = 2; newFile.isEmpty() || (name != "main" && takenFile(newFile) && n2 < 1000); ++n2)
+                newFile = clean(dir + "/" + name + QString::number(n2) + ".tex");
+            P.plannedFiles.insert(newFile);
+            P.files.insert(newFile, block);
+            P.textCache.insert(newFile, QString());
+            P.extracted.insert(id, newFile);
+            QString rel = QDir(m.root).relativeFilePath(newFile);
+            rel.chop(4);
+            text = QString("\\input{%1}").arg(rel);
+            oldLoc = {u.file, u.line};
+            plan.steps << QString("Put %1 “%2” in its own file %3 (%4 lines)")
+                              .arg(kindName(u.level), u.title, P.rel(newFile)).arg(block.size());
+        } else {
+            // Take the line out of its old place.
+            oldLoc = P.lineLoc.value(id);
+            QVector<LineRec> &src = P.linesOf(oldLoc.first);
+            const int si = P.indexOfId(src, oldLoc.second);
+            if (si < 0) { plan.errors << QString("Internal error locating the line for “%1”.").arg(u.title); continue; }
+            text = src[si].text;
+            src[si].removed = true;
+        }
 
         // Keep the item compiled (or not) exactly as before the move.
         std::function<bool(int)> disabledInNewTree = [&](int nid) -> bool {
@@ -626,7 +787,7 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         int newId = -1;
         for (int k = i - 1; k >= 0 && newId < 0; --k) {
             const Node &s = P.node(sibs[k]);
-            if (s.kind == Kind::Heading) {
+            if (!P.isLineNode(sibs[k])) {
                 if (s.file == destFile) newId = P.insertAfter(destFile, P.regionEnd(s), text);
                 break;
             }
@@ -637,7 +798,7 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         if (newId < 0)
             for (int k = i + 1; k < sibs.size() && newId < 0; ++k) {
                 const Node &s = P.node(sibs[k]);
-                if (s.kind == Kind::Heading) {
+                if (!P.isLineNode(sibs[k]) && !P.moved.contains(sibs[k])) {
                     if (s.file == destFile) newId = P.insertBefore(destFile, s.line, text);
                     break;
                 }
@@ -648,7 +809,7 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
             }
         if (newId < 0) {
             const Node &p = P.node(np);
-            if (p.kind == Kind::Heading) newId = P.insertAfter(destFile, P.regionEnd(p), text);
+            if (!P.isLineNode(np)) newId = P.insertAfter(destFile, P.regionEnd(p), text);
             else {
                 const int ed = P.endDocumentLine(destFile);
                 if (ed >= 0) newId = P.insertBefore(destFile, ed, text);
@@ -664,11 +825,15 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
 
         const Node &oldP = P.node(u.parent), &newP = P.node(np);
         const QString what = QString("%1 “%2”").arg(kindName(u.level), u.title);
+        if (u.kind == Kind::Heading && u.parent == np && split.contains(id) && oldLoc.first == destFile) continue;
         if (u.parent == np)
             plan.steps << QString("Reorder %1 within %2").arg(what, newP.kind == Kind::Heading ? "“" + newP.title + "”" : P.rel(destFile));
         else
             plan.steps << QString("Move %1 from “%2” to “%3”").arg(what, oldP.title, newP.title);
-        if (oldLoc.first == destFile)
+        if (u.kind == Kind::Heading)
+            plan.steps << QString("    edit %1: take its text out; edit %2: \\input the new file there")
+                              .arg(P.rel(oldLoc.first), P.rel(destFile));
+        else if (oldLoc.first == destFile)
             plan.steps << QString("    edit %1: move the \\%2 line").arg(P.rel(destFile), includeIn(text).cmd);
         else
             plan.steps << QString("    edit %1: remove its \\%2 line; edit %3: insert it")
@@ -684,7 +849,9 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         if (delta == 0) continue;
         std::function<void(int)> collect = [&](int nid) {
             const Node &n = P.node(nid);
-            if ((n.kind == Kind::Unit || n.kind == Kind::Container || n.kind == Kind::Plain) && (nid == id || !P.moved.contains(nid)))
+            if (P.extracted.contains(nid)) {
+                if (!shiftOf.contains(P.extracted.value(nid))) shiftOf.insert(P.extracted.value(nid), delta);
+            } else if ((n.kind == Kind::Unit || n.kind == Kind::Container || n.kind == Kind::Plain) && (nid == id || !P.moved.contains(nid)))
                 if (!shiftOf.contains(n.target)) shiftOf.insert(n.target, delta);
             for (int c : tree.value(nid))
                 if (!P.moved.contains(c)) collect(c);
@@ -695,18 +862,59 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
                                kindName(newLevel.value(id)), QString::number(std::abs(delta)), std::abs(delta) > 1 ? "s" : "");
     }
 
-    // 4. Files and folders to move.
+    auto currentText = [&](const QString &path) -> QString {
+        if (P.files.contains(path)) {
+            QStringList out;
+            for (const LineRec &r : P.files.value(path)) if (!r.removed) out << r.text;
+            return out.join('\n');
+        }
+        return P.text(path);
+    };
+
+    // 4. Files and folders to move (Master layout only; Classic and FreeStyle keep files where they are).
     QVector<Relocation> &rels = plan.relocations;
     QSet<QString> shared;
+
+    // Figures used only by text that moves to another folder travel with it,
+    // keeping their place relative to the text (e.g. Figures/ beside it).
+    auto carryFigures = [&](const QString &movedText, const QStringList &movedFiles, const QString &oldHome,
+                            const QString &origTextDir, const QString &newTextDir) {
+        static const QRegularExpression gr(R"(\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^}]+)\})");
+        auto gi = gr.globalMatch(movedText);
+        while (gi.hasNext()) {
+            const QString arg = gi.next().captured(1).trimmed();
+            QString img;
+            for (const QString &e : {"", ".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg"}) {
+                const QString c = clean(m.root + "/" + arg + e);
+                if (QFileInfo(c).isFile()) { img = c; break; }
+            }
+            if (img.isEmpty() || !isInside(img, oldHome)) continue;
+            bool isShared = false;
+            for (const QString &f : m.texFiles) {
+                if (movedFiles.contains(f)) continue;
+                const QString t = currentText(f);
+                if (t.contains("{" + arg + "}") || t.contains("{" + arg + ".")) { isShared = true; break; }
+            }
+            if (isShared) { shared.insert(QDir(m.root).relativeFilePath(img)); continue; }
+            Relocation fr;
+            fr.from = img;
+            fr.toDir = clean(newTextDir + "/" + QDir(origTextDir).relativeFilePath(dirOf(img)));
+            fr.newName = QFileInfo(img).fileName();
+            bool dup = false;
+            for (const Relocation &x : rels) if (x.from == fr.from) dup = true;
+            if (!dup) rels << fr;
+        }
+    };
     for (int id : order) {
-        if (!P.moved.contains(id)) continue;
+        if (!P.moved.contains(id) || layout != Layout::Master) continue;
         const Node &u = P.node(id);
+        if (u.kind == Kind::Heading) continue;   // handled below
         const int np = P.newParent.value(id);
         // Destination folder: where the unmoved siblings live, else beside the parent's file.
         QHash<QString, int> votes;
         for (int s : tree.value(np)) {
             const Node &sn = P.node(s);
-            if (s == id || P.moved.contains(s) || !isMovable(sn)) continue;
+            if (s == id || P.moved.contains(s) || !isMovable(sn) || sn.kind == Kind::Heading) continue;
             votes[P.home(sn)]++;
         }
         QString destHome = dirOf(P.fileOf(np));
@@ -733,38 +941,22 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         }
         rels << r;
 
-        // Figures used only by this text travel with it.
-        if (!owns && moveExclusiveFigures) {
-            static const QRegularExpression gr(R"(\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^}]+)\})");
-            const QString oldHome = P.home(u);
-            auto gi = gr.globalMatch(P.text(u.target));
-            while (gi.hasNext()) {
-                const QString arg = gi.next().captured(1).trimmed();
-                QString img;
-                for (const QString &e : {"", ".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg"}) {
-                    const QString c = clean(m.root + "/" + arg + e);
-                    if (QFileInfo(c).isFile()) { img = c; break; }
-                }
-                if (img.isEmpty() || !isInside(img, oldHome)) continue;
-                bool isShared = false;
-                for (const QString &f : m.texFiles) {
-                    if (f == u.target) continue;
-                    const QString &t = P.text(f);
-                    if (t.contains("{" + arg + "}") || t.contains("{" + arg + ".")) { isShared = true; break; }
-                }
-                if (isShared) { shared.insert(QDir(m.root).relativeFilePath(img)); continue; }
-                Relocation fr;
-                fr.from = img;
-                // Same place relative to the text file as before (e.g. Figures/ beside it).
-                const QString newTextDir = clean(destHome + "/" + QFileInfo(r.newName).path());
-                fr.toDir = clean(newTextDir + "/" + QDir(dirOf(u.target)).relativeFilePath(dirOf(img)));
-                fr.newName = QFileInfo(img).fileName();
-                bool dup = false;
-                for (const Relocation &x : rels) if (x.from == fr.from) dup = true;
-                if (!dup) rels << fr;
-            }
+        if (becomesChapter && !owns) {
+            const QString folder = destHome + "/" + QFileInfo(u.target).completeBaseName();
+            plan.createDirs << folder + "/Figures" << folder + "/Ancillary";
         }
+        if (!owns && moveExclusiveFigures)
+            carryFigures(P.text(u.target), {u.target}, P.home(u), dirOf(u.target),
+                         clean(destHome + "/" + QFileInfo(r.newName).path()));
     }
+    // Text taken out of a file into a new one in another folder takes its figures along.
+    if (layout == Layout::Master && moveExclusiveFigures)
+        for (auto it = P.extracted.cbegin(); it != P.extracted.cend(); ++it) {
+            const Node &h = P.node(it.key());
+            const QString newDir = dirOf(it.value());
+            if (newDir == dirOf(h.file)) continue;
+            carryFigures(currentText(it.value()), {it.value()}, dirOf(h.file), dirOf(h.file), newDir);
+        }
     for (const Relocation &r : rels) {
         const QString fin = finalPathOf(r.from, rels);
         if (fin == r.from) continue;
@@ -786,14 +978,6 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
         plan.warnings << QString("Figure %1 is also used elsewhere, so it stays where it is (its path still works).").arg(s);
 
     // 5. Produce new texts: line edits, heading shifts, path rewrites.
-    auto currentText = [&](const QString &path) -> QString {
-        if (P.files.contains(path)) {
-            QStringList out;
-            for (const LineRec &r : P.files.value(path)) if (!r.removed) out << r.text;
-            return out.join('\n');
-        }
-        return P.text(path);
-    };
     QSet<QString> all(m.texFiles.begin(), m.texFiles.end());
     for (auto it = P.files.cbegin(); it != P.files.cend(); ++it) all.insert(it.key());
     for (auto it = shiftOf.cbegin(); it != shiftOf.cend(); ++it) all.insert(it.key());
@@ -840,6 +1024,7 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures)
             text = out;
             if (edits) { pathEdits += edits; ++pathFiles; }
         }
+        if (P.plannedFiles.contains(path) && !text.endsWith('\n')) text += '\n';
         if (text != before) plan.newContents.insert(path, text);
     }
     if (headingEdits) plan.steps << QString("Change %1 sectioning command%2 to their new level").arg(headingEdits).arg(headingEdits > 1 ? "s" : "");
@@ -889,19 +1074,27 @@ Result apply(const Model &m, const Plan &plan, bool gitCommit)
 {
     Result res;
     if (!plan.errors.isEmpty()) { res.error = plan.errors.join('\n'); return res; }
-    const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
-    const QString J = m.root + "/.mastertex/restructure/" + stamp;
+    QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
+    // Two changes within one second (create a missing file, then another) get separate journals.
+    const QString base = m.root + "/.mastertex/restructure/";
+    for (int k = 2; QFileInfo::exists(base + stamp) || QFileInfo::exists(base + stamp + "-undone"); ++k)
+        stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss") + QString("-%1").arg(k, 2, 10, QChar('0'));
+    const QString J = base + stamp;
     if (!QDir().mkpath(J + "/originals") || !QDir().mkpath(J + "/staging")) {
         res.error = "Could not create the journal folder " + J;
         return res;
     }
     res.journalDir = J;
-    // The journal is MasterTex's private bookkeeping: keep it out of Git.
-    if (!QFileInfo::exists(m.root + "/.mastertex/.gitignore")) writeText(m.root + "/.mastertex/.gitignore", "*\n", nullptr);
+    ensureMastertexDir(m.root);   // journals stay out of Git
 
     // Keep the original text of every file we will change.
     QJsonArray written;
+    QStringList createdFiles;   // final paths of files that did not exist before
     for (auto it = plan.newContents.cbegin(); it != plan.newContents.cend(); ++it) {
+        if (!QFileInfo::exists(it.key())) {
+            createdFiles << finalPathOf(it.key(), plan.relocations);
+            continue;
+        }
         const QString rel = QDir(m.root).relativeFilePath(it.key());
         QDir().mkpath(dirOf(J + "/originals/" + rel));
         if (!QFile::copy(it.key(), J + "/originals/" + rel)) {
@@ -944,6 +1137,7 @@ Result apply(const Model &m, const Plan &plan, bool gitCommit)
         j["moves"] = moves;
         j["written"] = written;
         j["created"] = QJsonArray::fromStringList(created);
+        j["createdFiles"] = QJsonArray::fromStringList(createdFiles);
         QFile f(J + "/journal.json");
         if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(j).toJson());
     };
@@ -954,8 +1148,10 @@ Result apply(const Model &m, const Plan &plan, bool gitCommit)
     auto rollback = [&]() {
         for (int k = placed.size() - 1; k >= 0; --k) moveItem(finals[placed[k]], J + "/staging/" + QString::number(placed[k]));
         for (int k = staged.size() - 1; k >= 0; --k) moveItem(J + "/staging/" + QString::number(staged[k]), rels[staged[k]].from);
+        for (const QString &f : createdFiles) QFile::remove(f);
         for (auto it = plan.newContents.cbegin(); it != plan.newContents.cend(); ++it) {
             const QString rel = QDir(m.root).relativeFilePath(it.key());
+            if (!QFileInfo::exists(J + "/originals/" + rel)) continue;
             QFile::remove(it.key());
             QFile::copy(J + "/originals/" + rel, it.key());
         }
@@ -982,13 +1178,22 @@ Result apply(const Model &m, const Plan &plan, bool gitCommit)
         }
         placed << i;
     }
+    // New folders (Figures/, Ancillary/ of a new chapter …).
+    for (const QString &d : plan.createDirs) {
+        const QString fin = finalPathOf(d, rels);
+        createdDirsFor(fin, &created);
+        QDir().mkpath(fin);
+    }
     for (auto it = plan.newContents.cbegin(); it != plan.newContents.cend(); ++it) {
         const QString fin = finalPathOf(it.key(), rels);
+        createdDirsFor(dirOf(fin), &created);
+        QDir().mkpath(dirOf(fin));
         QString werr;
         if (!writeText(fin, it.value(), &werr)) {
             // Put any already-written files back first.
             for (auto jt = plan.newContents.cbegin(); jt != it; ++jt) {
                 const QString f2 = finalPathOf(jt.key(), rels);
+                if (createdFiles.contains(f2)) continue;
                 QFile::remove(f2);
                 QFile::copy(J + "/originals/" + QDir(m.root).relativeFilePath(jt.key()), f2);
             }
@@ -1026,7 +1231,7 @@ QString describeJournal(const QString &journalDir)
     QFile f(journalDir + "/journal.json");
     if (!f.open(QIODevice::ReadOnly)) return {};
     const QJsonObject j = QJsonDocument::fromJson(f.readAll()).object();
-    const QDateTime when = QDateTime::fromString(j.value("stamp").toString(), "yyyyMMdd-HHmmss");
+    const QDateTime when = QDateTime::fromString(j.value("stamp").toString().left(15), "yyyyMMdd-HHmmss");
     const QString title = j.value("title").toString().isEmpty() ? QString("Restructure") : j.value("title").toString();
     return QString("“%1” of %2: %3 moved item(s), %4 edited file(s)")
         .arg(title, QLocale().toString(when, QLocale::ShortFormat))
@@ -1060,6 +1265,8 @@ Result undo(const QString &J)
     QVector<QPair<QString, QString>> mv;   // (to, from)
     for (const QJsonValue &v : moves) mv.push_back({v.toObject().value("to").toString(), v.toObject().value("from").toString()});
 
+    // Files the change created go first (they may sit inside folders that move back).
+    for (const QJsonValue &v : j.value("createdFiles").toArray()) QFile::remove(v.toString());
     const QString stage = J + "/undo-staging";
     QDir().mkpath(stage);
     QVector<int> a(mv.size()), b(mv.size());
@@ -1094,6 +1301,308 @@ Result undo(const QString &J)
     for (const auto &p : mv) res.pathMap.insert(p.first, p.second);
     res.ok = true;
     return res;
+}
+
+
+// ---------------------------------------------------------------------------
+// Missing files
+
+static QString relFrom(const QString &root, const QString &p) { return QDir(root).relativeFilePath(p); }
+
+bool usedByBook(const Model &m, const QString &path)
+{
+    const QString p = clean(QFileInfo(path).absoluteFilePath());
+    if (p == m.master) return true;
+    for (const Node &n : m.nodes)
+        if (n.kind != Kind::Missing && n.kind != Kind::Heading && n.target == p) return true;
+    return false;
+}
+
+QStringList findMissing(const Model &m, const Node &missing)
+{
+    const QString name = QFileInfo(missing.target).fileName();
+    const QString expectedDir = dirOf(missing.target);
+    // Files the book already uses are in their place: never offer them (in the
+    // Master layout every chapter has a main.tex).
+    QSet<QString> used{m.master};
+    for (const Node &n : m.nodes)
+        if (n.kind != Kind::Missing && n.kind != Kind::Heading) used.insert(n.target);
+    QStringList exact, other;
+    QDirIterator it(m.root, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString p = clean(it.next());
+        if (p.contains("/.mastertex/") || p.contains("/.git/") || used.contains(p)) continue;
+        const QString fn = QFileInfo(p).fileName();
+        if (fn == name) exact << p;
+        else if (fn.compare(name, Qt::CaseInsensitive) == 0) other << p;
+    }
+    // Nearest first: most folders in common with the expected place, then shortest path.
+    auto common = [&](const QString &p) {
+        const QStringList a = dirOf(p).split('/'), b = expectedDir.split('/');
+        int k = 0;
+        while (k < a.size() && k < b.size() && a[k] == b[k]) ++k;
+        return k;
+    };
+    // A folder named like the expected one (Results/main.tex for Results/main.tex) comes first.
+    const QString wantDir = QFileInfo(expectedDir).fileName();
+    auto sameDirName = [&](const QString &p) { return QFileInfo(dirOf(p)).fileName().compare(wantDir, Qt::CaseInsensitive) == 0; };
+    auto order = [&](const QString &x, const QString &y) {
+        if (sameDirName(x) != sameDirName(y)) return sameDirName(x);
+        const int cx = common(x), cy = common(y);
+        if (cx != cy) return cx > cy;
+        if (x.count('/') != y.count('/')) return x.count('/') < y.count('/');
+        return x < y;
+    };
+    std::sort(exact.begin(), exact.end(), order);
+    std::sort(other.begin(), other.end(), order);
+    return exact + other;
+}
+
+int guessLevel(const Model &m, const Node &missing)
+{
+    if (missing.parent < 0) return 1;
+    const Node &p = m.nodes[missing.parent];
+    // Siblings that have a heading tell us the level best: the nearest one before, else after.
+    const QVector<int> &kids = p.children;
+    const int at = int(kids.indexOf(missing.id));
+    auto levelOf = [&](int id) -> int {
+        const Node &n = m.nodes[id];
+        if (n.kind == Kind::Unit || n.kind == Kind::Heading) return int(std::floor(n.level + 0.5));
+        return -1;
+    };
+    for (int k = at - 1; k >= 0; --k) if (int l = levelOf(kids[k]); l >= 0) return std::min(l, 4);
+    for (int k = at + 1; k < kids.size(); ++k) if (int l = levelOf(kids[k]); l >= 0) return std::min(l, 4);
+    if (p.kind == Kind::Master) return 1;
+    return std::clamp(int(std::floor(p.level + 0.5)) + 1, 0, 4);
+}
+
+QString guessTitle(const Node &missing)
+{
+    QFileInfo fi(missing.target);
+    QString base = fi.completeBaseName();
+    if (base.compare("main", Qt::CaseInsensitive) == 0 || base.compare("index", Qt::CaseInsensitive) == 0)
+        base = QFileInfo(fi.absolutePath()).fileName();
+    QString t;
+    for (int i = 0; i < base.size(); ++i) {
+        const QChar c = base[i];
+        if (c == '_' || c == '-' || c == '.') { t += ' '; continue; }
+        if (i > 0 && !t.endsWith(' ')) {
+            const QChar b = base[i - 1];
+            if ((c.isUpper() && b.isLower()) || (c.isDigit() != b.isDigit() && b != '_' && b != '-')) t += ' ';
+            else if (c.isUpper() && b.isUpper() && i + 1 < base.size() && base[i + 1].isLower()) t += ' ';
+        }
+        t += c;
+    }
+    t = t.simplified();
+    if (!t.isEmpty()) t[0] = t[0].toUpper();
+    return t;
+}
+
+Plan createMissing(const Model &m, const Node &missing, const QString &text, Layout layout)
+{
+    Plan plan;
+    plan.title = QString("Create %1").arg(relFrom(m.root, missing.target));
+    if (QFileInfo::exists(missing.target)) {
+        plan.errors << QString("%1 exists already.").arg(relFrom(m.root, missing.target));
+        return plan;
+    }
+    plan.newContents.insert(missing.target, text.endsWith('\n') ? text : text + '\n');
+    plan.steps << QString("Create %1").arg(relFrom(m.root, missing.target));
+    const QString dir = dirOf(missing.target);
+    if (layout == Layout::Master && dir != m.root
+        && QFileInfo(missing.target).fileName().compare("main.tex", Qt::CaseInsensitive) == 0) {
+        for (const QString &sub : {QString("Figures"), QString("Ancillary")})
+            if (!QFileInfo::exists(dir + "/" + sub)) {
+                plan.createDirs << dir + "/" + sub;
+                plan.steps << QString("Create folder %1/").arg(relFrom(m.root, dir + "/" + sub));
+            }
+    }
+    return plan;
+}
+
+Plan moveIntoPlace(const Model &m, const Node &missing, const QString &found)
+{
+    Plan plan;
+    const QString from = clean(QFileInfo(found).absoluteFilePath());
+    plan.title = QString("Move %1 into place").arg(QFileInfo(missing.target).fileName());
+    if (QFileInfo::exists(missing.target)) {
+        plan.errors << QString("%1 exists already.").arg(relFrom(m.root, missing.target));
+        return plan;
+    }
+    if (!QFileInfo(from).isFile()) {
+        plan.errors << QString("%1 is gone.").arg(relFrom(m.root, from));
+        return plan;
+    }
+    Relocation r;
+    r.from = from;
+    r.toDir = dirOf(missing.target);
+    r.newName = QFileInfo(missing.target).fileName();
+    plan.relocations << r;
+    const QString shownFrom = isInside(from, m.root) ? relFrom(m.root, from) : QDir::toNativeSeparators(from);
+    plan.steps << QString("Move %1 → %2").arg(shownFrom, relFrom(m.root, missing.target));
+
+    // Other includes of the file at its old place now point to the new one.
+    static const QRegularExpression inc(R"(\\(input|include|subfile)\s*\{([^}]+)\})");
+    auto resolves = [&](const QString &written) {
+        QFileInfo fi(QDir(m.root), written);
+        if (clean(fi.absoluteFilePath()) == from) return true;
+        return fi.suffix() != "tex" && clean(QFileInfo(QDir(m.root), written + ".tex").absoluteFilePath()) == from;
+    };
+    const QString newRel = relFrom(m.root, missing.target);
+    for (const QString &f : m.texFiles) {
+        bool ok = false;
+        const QString text = readText(f, &ok);
+        if (!ok || !text.contains(QFileInfo(from).completeBaseName())) continue;
+        QString out;
+        int last = 0, count = 0;
+        auto itm = inc.globalMatch(text);
+        while (itm.hasNext()) {
+            auto mm = itm.next();
+            const QString w = mm.captured(2).trimmed();
+            if (!resolves(w)) continue;
+            QString nw = newRel;
+            if (!w.endsWith(".tex") && nw.endsWith(".tex")) nw.chop(4);
+            out += text.mid(last, mm.capturedStart(2) - last) + nw;
+            last = mm.capturedEnd(2);
+            ++count;
+        }
+        if (!count) continue;
+        out += text.mid(last);
+        plan.newContents.insert(f, out);
+        plan.steps << QString("    %1: %2 include(s) now point to the new place").arg(relFrom(m.root, f)).arg(count);
+    }
+    // Figures stay where they are (their paths are relative to the book's folder, so they still work).
+    const QString own = readText(from);
+    if (own.contains("\\includegraphics") && dirOf(from) != dirOf(missing.target))
+        plan.warnings << QString("Its figures stay where they are; Check Figs › Figure & Ancillary Files can move them "
+                                 "into the new folder.");
+    return plan;
+}
+
+
+// ---------------------------------------------------------------------------
+// Renaming, and adding Figures/ or Ancillary/ folders
+
+// Point every reference to `oldAbs` (a file, or anything inside a folder) at `newAbs`.
+static void rewriteReferences(const Model &m, const QString &oldAbs, const QString &newAbs, bool isDir, Plan &plan)
+{
+    static const QRegularExpression cmd(
+        R"(\\(input|include|subfile|includegraphics|includepdf|includesvg|includestandalone|addbibresource|bibliography|lstinputlisting|verbatiminput)\*?\s*(?:\[[^\]]*\])?\s*\{([^}]+)\})");
+    const QDir root(m.root);
+    const QString oldSuffix = QFileInfo(oldAbs).suffix();
+    auto newWritten = [&](const QString &written) -> QString {
+        const QString abs = clean(root.absoluteFilePath(written));
+        if (isDir) {
+            if (!abs.startsWith(oldAbs + "/")) return {};
+            return root.relativeFilePath(newAbs + abs.mid(oldAbs.size()));
+        }
+        if (abs == oldAbs) return root.relativeFilePath(newAbs);
+        if (!oldSuffix.isEmpty() && abs + "." + oldSuffix == oldAbs) {   // written without its extension
+            QString n = root.relativeFilePath(newAbs);
+            const QString ns = QFileInfo(newAbs).suffix();
+            if (!ns.isEmpty()) n.chop(ns.size() + 1);
+            return n;
+        }
+        return {};
+    };
+    QStringList files = m.texFiles;
+    if (!files.contains(m.master)) files << m.master;
+    for (const QString &f : files) {
+        bool ok = false;
+        const QString text = readText(f, &ok);
+        if (!ok) continue;
+        QString out;
+        int last = 0, count = 0;
+        auto it = cmd.globalMatch(text);
+        while (it.hasNext()) {
+            const auto mm = it.next();
+            // \bibliography{a,b}: each name separately.
+            const QStringList parts = mm.captured(2).split(',');
+            QStringList rebuilt;
+            bool changed = false;
+            for (const QString &part : parts) {
+                const QString w = part.trimmed();
+                const QString n = w.isEmpty() ? QString() : newWritten(w);
+                if (n.isEmpty()) { rebuilt << part; continue; }
+                rebuilt << QString(part).replace(w, n);
+                changed = true;
+                ++count;
+            }
+            if (!changed) continue;
+            out += text.mid(last, mm.capturedStart(2) - last) + rebuilt.join(',');
+            last = mm.capturedEnd(2);
+        }
+        if (!count) continue;
+        out += text.mid(last);
+        plan.newContents.insert(f, out);
+        plan.steps << QString("    %1: %2 reference(s) updated").arg(relFrom(m.root, f)).arg(count);
+    }
+}
+
+Plan renamePlan(const Model &m, const QString &path, const QString &newName)
+{
+    Plan plan;
+    const QString from = clean(QFileInfo(path).absoluteFilePath());
+    const QFileInfo fi(from);
+    const QString name = newName.trimmed();
+    plan.title = QString("Rename %1").arg(fi.fileName());
+    if (name.isEmpty() || name.contains('/') || name.contains(':') || name == "." || name == "..")
+        plan.errors << QString("“%1” is not a usable name.").arg(name);
+    else if (!fi.exists())
+        plan.errors << QString("%1 is gone.").arg(relFrom(m.root, from));
+    else if (!isInside(from, m.root) || from == m.root)
+        plan.errors << QString("Only files and folders inside the book's folder can be renamed here.");
+    else if (from == m.master || (fi.isDir() && isInside(m.master, from)))
+        plan.errors << QString("The master file (and the folders holding it) can't be renamed from here.");
+    else if (name.compare(fi.fileName(), Qt::CaseSensitive) == 0)
+        plan.errors << QString("That is its name already.");
+    else if (QFileInfo::exists(fi.absolutePath() + "/" + name) && name.compare(fi.fileName(), Qt::CaseInsensitive) != 0)
+        plan.errors << QString("%1 exists already.").arg(relFrom(m.root, fi.absolutePath() + "/" + name));
+    if (!plan.errors.isEmpty()) return plan;
+
+    const QString to = clean(fi.absolutePath() + "/" + name);
+    Relocation r;
+    r.from = from;
+    r.toDir = dirOf(from);
+    r.newName = name;
+    r.isDir = fi.isDir();
+    plan.relocations << r;
+    plan.steps << QString("Rename %1 → %2").arg(relFrom(m.root, from), name);
+    rewriteReferences(m, from, to, fi.isDir(), plan);
+    if (!fi.isDir() && fi.suffix() != QFileInfo(name).suffix())
+        plan.warnings << QString("The extension changes (%1 → %2).").arg(fi.suffix().isEmpty() ? "none" : fi.suffix(),
+                                                                        QFileInfo(name).suffix().isEmpty() ? "none" : QFileInfo(name).suffix());
+    return plan;
+}
+
+Plan addFoldersPlan(const Model &m, const QString &sub)
+{
+    Plan plan;
+    plan.title = QString("Add %1 folders").arg(sub);
+    static const QStringList notTree = {"figures", "ancillary", "papers", ".mastertex", ".git"};
+    QSet<QString> dirs{m.root};
+    for (const Node &n : m.nodes) {
+        if (n.kind != Kind::Unit && n.kind != Kind::Container) continue;
+        if (!QFileInfo::exists(n.target)) continue;
+        const QString d = dirOf(n.target);
+        if (!isInside(d, m.root)) continue;
+        bool skip = false;
+        for (const QString &part : relFrom(m.root, d).split('/'))
+            if (notTree.contains(part.toLower())) skip = true;
+        if (!skip) dirs.insert(d);
+    }
+    QStringList sorted(dirs.begin(), dirs.end());
+    sorted.sort();
+    for (const QString &d : sorted) {
+        // An existing folder of that name in any case counts (figures/, FIGURES/ …).
+        bool has = false;
+        for (const QString &e : QDir(d).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            if (e.compare(sub, Qt::CaseInsensitive) == 0) has = true;
+        if (has) continue;
+        plan.createDirs << d + "/" + sub;
+        plan.steps << QString("Create %1/").arg(relFrom(m.root, d + "/" + sub));
+    }
+    return plan;
 }
 
 } // namespace Restructure

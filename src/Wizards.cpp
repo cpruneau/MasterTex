@@ -51,7 +51,7 @@ QString Wizards::makeLabel(const QString &prefix, const QString &text)
     return s.isEmpty() ? QString() : prefix + ":" + s;
 }
 
-QString Wizards::figure(QWidget *parent, const QString &projectRoot)
+QString Wizards::figure(QWidget *parent, const QString &projectRoot, const QString &startDir)
 {
     Dialog dlg(parent, QObject::tr("Figure Wizard"));
     auto *file = new QLineEdit;
@@ -77,7 +77,7 @@ QString Wizards::figure(QWidget *parent, const QString &projectRoot)
     dlg.form->addRow(QString(), center);
 
     QObject::connect(browse, &QPushButton::clicked, &dlg, [&]() {
-        QString f = QFileDialog::getOpenFileName(&dlg, QObject::tr("Choose image"), projectRoot,
+        QString f = QFileDialog::getOpenFileName(&dlg, QObject::tr("Choose image"), startDir.isEmpty() ? projectRoot : startDir,
                                                  QObject::tr("Images (*.pdf *.png *.jpg *.jpeg *.eps *.svg)"));
         if (f.isEmpty()) return;
         QFileInfo fi(QDir(projectRoot).relativeFilePath(f));
@@ -242,14 +242,15 @@ QString Wizards::bibEntry(QWidget *parent)
     return s;
 }
 
-QString Wizards::chapterFile(QWidget *parent, const QString &projectRoot, QString *createdFile)
+QString Wizards::chapterFile(QWidget *parent, const QString &projectRoot, QString *createdFile, Restructure::Layout layout)
 {
     Dialog dlg(parent, QObject::tr("New Chapter File"));
     auto *title = new QLineEdit;
-    auto *folder = new QLineEdit("chapters");
+    auto *folder = new QLineEdit("Chapters");
     auto *name = new QLineEdit;
-    auto *figDir = new QCheckBox(QObject::tr("Create a figures folder for this chapter"));
-    figDir->setChecked(true);
+    auto *figDir = new QCheckBox(QObject::tr("Give the chapter its own folder with Figures/ and Ancillary/ (Master layout)"));
+    figDir->setChecked(layout == Restructure::Layout::Master);
+    figDir->setEnabled(layout != Restructure::Layout::Classic);
     auto *useInclude = new QComboBox;
     useInclude->addItems({"\\include", "\\input"});
     dlg.form->addRow(QObject::tr("Chapter title:"), title);
@@ -265,15 +266,20 @@ QString Wizards::chapterFile(QWidget *parent, const QString &projectRoot, QStrin
     QString base = name->text().trimmed();
     if (base.endsWith(".tex")) base.chop(4);
     if (base.isEmpty()) return {};
-    const QString rel = QDir::cleanPath(folder->text().trimmed() + "/" + base);
+    // Master: Chapters/<Name>/main.tex with Figures/ and Ancillary/; Classic/FreeStyle: Chapters/<name>.tex
+    const bool ownFolder = figDir->isChecked();
+    const QString rel = ownFolder ? QDir::cleanPath(folder->text().trimmed() + "/" + base + "/main")
+                                  : QDir::cleanPath(folder->text().trimmed() + "/" + base);
     const QString abs = QDir(projectRoot).absoluteFilePath(rel + ".tex");
     if (QFileInfo::exists(abs)) {
         QMessageBox::warning(parent, QObject::tr("New Chapter File"), QObject::tr("%1 already exists.").arg(abs));
         return {};
     }
     QDir().mkpath(QFileInfo(abs).absolutePath());
-    if (figDir->isChecked())
-        QDir().mkpath(QFileInfo(abs).absolutePath() + "/figures/" + base);
+    if (ownFolder) {
+        QDir().mkpath(QFileInfo(abs).absolutePath() + "/Figures");
+        QDir().mkpath(QFileInfo(abs).absolutePath() + "/Ancillary");
+    }
 
     QFile f(abs);
     if (!f.open(QIODevice::WriteOnly)) {

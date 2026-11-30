@@ -106,6 +106,7 @@ void MainWindow::createFileMenu()
     m_a["open"]->setToolTip(tr("Open a file"));
     m_a["openProject"] = act(tr("Open &Project…"), QKeySequence("Ctrl+Shift+O"), [this]() { openProjectDialog(); }, st->standardIcon(QStyle::SP_DirOpenIcon));
     m_a["openProject"]->setToolTip(tr("Open a project — choose the master .tex file (Shift+Cmd+O)"));
+    file->addAction(act(tr("New Project…"), QKeySequence("Ctrl+Alt+N"), [this]() { newProject(); }));
     file->addAction(m_a["new"]);
     file->addAction(m_a["open"]);
     file->addAction(m_a["openProject"]);
@@ -617,7 +618,7 @@ void MainWindow::createOtherMenus()
 {
     QMenu *wiz = menuBar()->addMenu(tr("&Wizards"));
     m_a["wizFigure"] = act(tr("&Figure…"), QKeySequence(), [this]() {
-        insert(Wizards::figure(this, m_project ? m_project->rootDir() : QDir::homePath()));
+        insert(Wizards::figure(this, m_project ? m_project->rootDir() : QDir::homePath(), figureStartDir()));
     });
     m_a["wizTable"] = act(tr("&Table…"), QKeySequence(), [this]() { insert(Wizards::table(this)); });
     wiz->addAction(m_a["wizFigure"]);
@@ -676,6 +677,7 @@ void MainWindow::createOtherMenus()
     QAction *settings = act(tr("&Settings…"), QKeySequence(), [this]() { showSettings(); });
     settings->setMenuRole(QAction::NoRole);   // stays in the Options menu on macOS
     options->addAction(settings);
+    options->addAction(act(tr("Project Layout…"), QKeySequence(), [this]() { chooseProjectLayout(); }));
     // On macOS, Qt moves this item to the MasterTex application menu.
     QAction *prefs = act(tr("Preferences…"), QKeySequence::Preferences, [this]() {
         PreferencesDialog dlg(this);

@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <QVector>
+#include "Restructure.h"
 #include <functional>
 
 class CodeEditor;
@@ -15,6 +16,7 @@ class Project;
 class StructurePanel;
 class SymbolPanel;
 class QAction;
+class QToolButton;
 class QDockWidget;
 class QFileSystemModel;
 class QLabel;
@@ -106,7 +108,12 @@ private:
     void viewPdf();
     void viewPdfExternal();
     void restructure();
+    void newProject();
+    void chooseProjectLayout();
+    void updateLayoutLabel();
+    QString figureStartDir() const;
     bool applyPlan(const Restructure::Plan &plan);
+    void renameInBrowser(const QString &path);
     void replaceInAllFiles();
     void rebaseLabels(bool currentFileOnly);
     void showChecks();
@@ -142,6 +149,8 @@ private:
     int m_dockCounter = 0;
     FindBar *m_findBar = nullptr;
     PdfViewer *m_pdf = nullptr;
+    Restructure::Layout m_layout = Restructure::Layout::Master;
+    QToolButton *m_layoutButton = nullptr;
     ChecksPanel *m_checks = nullptr;
     QDockWidget *m_checksDock = nullptr;
     QPointer<ReplaceAllDialog> m_replaceAll;

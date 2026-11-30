@@ -2,6 +2,15 @@
 #include "SettingsDialog.h"
 
 #include <QApplication>
+#include <QFile>
+#include <QHBoxLayout>
+#include <QButtonGroup>
+#include <QFileDialog>
+#include <QGroupBox>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QStandardPaths>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -226,7 +235,7 @@ QString Dialogs::unicodeCharacter(QWidget *parent)
     return parse();
 }
 
-QString Dialogs::loremIpsum(QWidget *parent)
+QString Dialogs::loremText(int count)
 {
     static const QStringList paragraphs = {
         "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et "
@@ -249,6 +258,13 @@ QString Dialogs::loremIpsum(QWidget *parent)
         "vel augue. Curabitur ullamcorper ultricies nisi. Nam eget dui. Etiam rhoncus. Maecenas tempus, tellus "
         "eget condimentum rhoncus, sem quam semper libero, sit amet adipiscing sem neque sed ipsum.",
     };
+    QStringList out;
+    for (int i = 0; i < count; ++i) out << paragraphs[i % paragraphs.size()];
+    return out.join("\n\n");
+}
+
+QString Dialogs::loremIpsum(QWidget *parent)
+{
     QDialog dlg(parent);
     dlg.setWindowTitle(QObject::tr("Generate Random Text"));
     auto *lay = new QFormLayout(&dlg);
@@ -261,7 +277,186 @@ QString Dialogs::loremIpsum(QWidget *parent)
     QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     if (dlg.exec() != QDialog::Accepted) return {};
-    QStringList out;
-    for (int i = 0; i < n->value(); ++i) out << paragraphs[i % paragraphs.size()];
-    return out.join("\n\n") + "\n%|";
+    return loremText(n->value()) + "\n%|";
+}
+
+// ---------------------------------------------------------------------------
+// Layouts and new projects
+
+using Restructure::Layout;
+
+namespace {
+
+struct LayoutChoice {
+    QButtonGroup *group;
+    QGroupBox *box;
+};
+
+LayoutChoice layoutChoice(QWidget *parent, Layout current)
+{
+    auto *box = new QGroupBox(QObject::tr("How should the book keep its files?"), parent);
+    auto *lay = new QVBoxLayout(box);
+    auto *group = new QButtonGroup(box);
+    struct Opt { Layout l; QString title, text; };
+    const QList<Opt> opts = {
+        {Layout::Classic, QObject::tr("Classic — recommended for small projects"),
+         QObject::tr("All figures in Figures/ and all papers and other material in Papers/, in the base folder; "
+                     "chapter files in Chapters/.")},
+        {Layout::Master, QObject::tr("Master — recommended for large projects"),
+         QObject::tr("Every part and chapter is a folder with its main.tex, a Figures/ folder and an Ancillary/ folder "
+                     "(reference papers, notes …). Restructuring moves each folder with everything in it.")},
+        {Layout::FreeStyle, QObject::tr("FreeStyle"),
+         QObject::tr("You arrange the files yourself. MasterTex never moves files or folders, so restructuring and "
+                     "figure fixes only edit text.")},
+    };
+    for (const Opt &o : opts) {
+        auto *r = new QRadioButton(o.title);
+        QFont f = r->font();
+        f.setBold(true);
+        r->setFont(f);
+        auto *d = new QLabel(o.text);
+        d->setWordWrap(true);
+        d->setContentsMargins(24, 0, 0, 6);
+        d->setStyleSheet("color: gray;");
+        group->addButton(r, int(o.l));
+        lay->addWidget(r);
+        lay->addWidget(d);
+        if (o.l == current) r->setChecked(true);
+    }
+    return {group, box};
+}
+
+bool writeNew(const QString &path, const QString &text)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write(text.toUtf8());
+    return true;
+}
+
+} // namespace
+
+bool Dialogs::chooseLayout(QWidget *parent, const QString &bookName, Layout *layout)
+{
+    QDialog dlg(parent);
+    dlg.setWindowTitle(QObject::tr("Project Layout — %1").arg(bookName));
+    auto *lay = new QVBoxLayout(&dlg);
+    const LayoutChoice c = layoutChoice(&dlg, *layout);
+    lay->addWidget(c.box);
+    auto *note = new QLabel(QObject::tr("Changing the layout does not move anything by itself; it tells Restructure, "
+                                        "the chapter wizard and Check › Figure & Ancillary Files where things belong."));
+    note->setWordWrap(true);
+    lay->addWidget(note);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+    dlg.resize(560, 420);
+    if (dlg.exec() != QDialog::Accepted) return false;
+    *layout = Layout(c.group->checkedId());
+    return true;
+}
+
+QString Dialogs::newProject(QWidget *parent)
+{
+    QDialog dlg(parent);
+    dlg.setWindowTitle(QObject::tr("New Project"));
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *form = new QFormLayout;
+    lay->addLayout(form);
+
+    auto *where = new QLineEdit(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+    auto *browse = new QPushButton(QObject::tr("Choose…"));
+    auto *whereRow = new QHBoxLayout;
+    whereRow->addWidget(where, 1);
+    whereRow->addWidget(browse);
+    auto *folder = new QLineEdit;
+    folder->setPlaceholderText(QObject::tr("e.g. MyBook (a new folder)"));
+    auto *title = new QLineEdit;
+    auto *author = new QLineEdit;
+    auto *cls = new QComboBox;
+    cls->setEditable(true);
+    cls->addItems({"book", "report", "memoir", "scrbook", "article"});
+    auto *chapters = new QSpinBox;
+    chapters->setRange(1, 40);
+    chapters->setValue(3);
+    form->addRow(QObject::tr("Create in:"), whereRow);
+    form->addRow(QObject::tr("Folder name:"), folder);
+    form->addRow(QObject::tr("Title:"), title);
+    form->addRow(QObject::tr("Author:"), author);
+    form->addRow(QObject::tr("Document class:"), cls);
+    form->addRow(QObject::tr("Chapters to start with:"), chapters);
+    const LayoutChoice c = layoutChoice(&dlg, Layout::Master);
+    lay->addWidget(c.box);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    bb->button(QDialogButtonBox::Ok)->setText(QObject::tr("Create"));
+    QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+    QObject::connect(browse, &QPushButton::clicked, &dlg, [&]() {
+        const QString d = QFileDialog::getExistingDirectory(&dlg, QObject::tr("Create the book in"), where->text());
+        if (!d.isEmpty()) where->setText(d);
+    });
+    dlg.resize(620, 640);
+
+    while (true) {
+        if (dlg.exec() != QDialog::Accepted) return {};
+        const QString name = folder->text().trimmed();
+        const QString root = QDir::cleanPath(where->text().trimmed() + "/" + name);
+        if (name.isEmpty() || name.contains('/')) {
+            QMessageBox::warning(parent, QObject::tr("New Project"), QObject::tr("Please give a folder name."));
+            continue;
+        }
+        if (QFileInfo::exists(root)) {
+            QMessageBox::warning(parent, QObject::tr("New Project"), QObject::tr("%1 already exists — choose another name.").arg(root));
+            continue;
+        }
+        const Layout layout = Layout(c.group->checkedId());
+        const QString klass = cls->currentText().trimmed().isEmpty() ? QString("book") : cls->currentText().trimmed();
+        const bool bookLike = klass != "article";
+        const QString masterName = bookLike ? "book.tex" : "main.tex";
+        const QString chapterCmd = bookLike ? "chapter" : "section";
+
+        QStringList inputs;
+        for (int i = 1; i <= chapters->value(); ++i) {
+            const QString n = QString("Chapter%1").arg(i);
+            QString path, input;
+            if (layout == Layout::Master) {
+                path = root + "/Chapters/" + n + "/main.tex";
+                input = "Chapters/" + n + "/main";
+                QDir().mkpath(root + "/Chapters/" + n + "/Figures");
+                QDir().mkpath(root + "/Chapters/" + n + "/Ancillary");
+            } else {
+                path = root + "/Chapters/" + n + ".tex";
+                input = "Chapters/" + n;
+            }
+            writeNew(path, QString("\\%1{Chapter %2}\\label{ch:%3}\n\n%% Write chapter %2 here.\n").arg(chapterCmd).arg(i).arg(n));
+            inputs << QString("\\input{%1}").arg(input);
+        }
+        if (layout == Layout::Classic) {
+            QDir().mkpath(root + "/Figures");
+            QDir().mkpath(root + "/Papers");
+        }
+        QString tex;
+        tex += QString("\\documentclass[11pt]{%1}\n").arg(klass);
+        tex += "\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage{graphicx}\n"
+               "\\usepackage{amsmath,amssymb}\n\\usepackage{hyperref}\n";
+        if (layout == Layout::Classic) tex += "\\graphicspath{{Figures/}}\n";
+        tex += QString("\n\\title{%1}\n\\author{%2}\n\\date{\\today}\n\n\\begin{document}\n")
+                   .arg(title->text().isEmpty() ? name : title->text(), author->text());
+        if (bookLike && klass != "report") tex += "\\frontmatter\n";
+        tex += "\\maketitle\n\\tableofcontents\n";
+        if (bookLike && klass != "report") tex += "\\mainmatter\n";
+        tex += "\n" + inputs.join("\n") + "\n\n";
+        if (bookLike && klass != "report") tex += "\\backmatter\n";
+        tex += "\\end{document}\n";
+        const QString master = root + "/" + masterName;
+        if (!writeNew(master, tex)) {
+            QMessageBox::warning(parent, QObject::tr("New Project"), QObject::tr("Could not create %1").arg(master));
+            return {};
+        }
+        Restructure::saveLayout(root, layout);
+        return master;
+    }
 }

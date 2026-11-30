@@ -23,6 +23,7 @@ set(SOURCES
     src/Dialogs.cpp
     src/Restructure.cpp
     src/RestructureDialog.cpp
+    src/MissingFileDialog.cpp
     src/BookTools.cpp
     src/BookToolsUi.cpp
 )

@@ -69,14 +69,16 @@ QVector<Finding> check(const QString &master, const QStringList &files, CheckKin
 
 // ---- Figure files
 struct FigureIssue {
-    QString kind;            // "missing", "misplaced", "shared", "unused"
+    QString kind;            // "missing", "misplaced", "shared", "unused", "ancillary"
     QString message;
     QString file;            // .tex file using it (or the image for "unused")
     int line = 0;
-    QString image;           // resolved image (if any)
+    QString image;           // resolved image / the ancillary file
+    QString target;          // where Fix puts it (misplaced, ancillary)
     bool fixable = false;
 };
-QVector<FigureIssue> checkFigureFiles(const QString &master, const QStringList &files, bool includeCommented = false);
+QVector<FigureIssue> checkFigureFiles(const QString &master, const QStringList &files, bool includeCommented = false,
+                                      Restructure::Layout layout = Restructure::Layout::Master);
 Restructure::Plan fixFigureFiles(const QString &master, const QStringList &files, const QVector<FigureIssue> &toFix);
 
 } // namespace BookTools

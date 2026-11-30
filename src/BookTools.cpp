@@ -844,8 +844,10 @@ static QString chapterDirOf(const QString &root, const QString &file)
     return {};
 }
 
-QVector<FigureIssue> checkFigureFiles(const QString &master, const QStringList &files, bool includeCommented)
+QVector<FigureIssue> checkFigureFiles(const QString &master, const QStringList &files, bool includeCommented,
+                                      Restructure::Layout layout)
 {
+    using Restructure::Layout;
     Q_UNUSED(files);
     QVector<FigureIssue> out;
     textCache().clear();
@@ -912,38 +914,108 @@ QVector<FigureIssue> checkFigureFiles(const QString &master, const QStringList &
         used.insert(img);
         if (!home.isEmpty()) homesOf[img].insert(home);
     }
-    for (auto it = homesOf.cbegin(); it != homesOf.cend(); ++it) {
-        const QString img = it.key();
-        const QString rel = QDir(sc.root).relativeFilePath(img);
-        if (rel.startsWith("Figures/")) continue;   // the book-wide figure library
-        if (it.value().size() > 1) {
-            bool insideOne = false;
-            for (const QString &h : it.value()) if (isInside(img, h)) insideOne = true;
-            if (!insideOne) {
-                FigureIssue fi;
-                fi.kind = "shared";
-                fi.image = img;
-                fi.message = QString("%1 is used by %2 chapters and lives in none of them — consider the book-wide Figures/ folder")
-                                 .arg(rel).arg(it.value().size());
-                out << fi;
+    if (layout == Layout::Master) {
+        for (auto it = homesOf.cbegin(); it != homesOf.cend(); ++it) {
+            const QString img = it.key();
+            const QString rel = QDir(sc.root).relativeFilePath(img);
+            if (rel.startsWith("Figures/")) continue;   // the book-wide figure library
+            if (it.value().size() > 1) {
+                bool insideOne = false;
+                for (const QString &h : it.value()) if (isInside(img, h)) insideOne = true;
+                if (!insideOne) {
+                    FigureIssue fi;
+                    fi.kind = "shared";
+                    fi.image = img;
+                    fi.message = QString("%1 is used by %2 chapters and lives in none of them — consider the book-wide Figures/ folder")
+                                     .arg(rel).arg(it.value().size());
+                    out << fi;
+                }
+                continue;
             }
-            continue;
+            const QString home = *it.value().begin();
+            if (isInside(img, home)) continue;
+            FigureIssue fi;
+            fi.kind = "misplaced";
+            fi.image = img;
+            for (const Graphic &g : sc.graphics)
+                if (resolveImage(sc, g.arg) == img) { fi.file = g.file; fi.line = g.line; break; }
+            fi.target = home + "/Figures/" + QFileInfo(img).fileName();
+            fi.fixable = !QFileInfo::exists(fi.target);
+            fi.message = QString("%1 is used only by %2 but lives elsewhere%3")
+                             .arg(rel, QDir(sc.root).relativeFilePath(home),
+                                  fi.fixable ? " — Fix moves it to " + QDir(sc.root).relativeFilePath(fi.target)
+                                             : " (a file with that name is already there)");
+            out << fi;
         }
-        const QString home = *it.value().begin();
-        if (isInside(img, home)) continue;
-        FigureIssue fi;
-        fi.kind = "misplaced";
-        fi.image = img;
-        // first use, for jumping
-        for (const Graphic &g : sc.graphics)
-            if (resolveImage(sc, g.arg) == img) { fi.file = g.file; fi.line = g.line; break; }
-        const QString target = home + "/Figures/" + QFileInfo(img).fileName();
-        fi.fixable = !QFileInfo::exists(target);
-        fi.message = QString("%1 is used only by %2 but lives elsewhere%3")
-                         .arg(rel, QDir(sc.root).relativeFilePath(home),
-                              fi.fixable ? " — Fix moves it to " + QDir(sc.root).relativeFilePath(target)
-                                         : " (a file with that name is already there)");
-        out << fi;
+    } else if (layout == Layout::Classic) {
+        // Classic: every figure belongs in the base Figures/ folder.
+        QSet<QString> seen;
+        for (const Graphic &g : sc.graphics) {
+            const QString img = resolveImage(sc, g.arg);
+            if (img.isEmpty() || seen.contains(img) || isInside(img, sc.root + "/Figures")) continue;
+            seen.insert(img);
+            FigureIssue fi;
+            fi.kind = "misplaced";
+            fi.image = img;
+            fi.file = g.file;
+            fi.line = g.line;
+            fi.target = sc.root + "/Figures/" + QFileInfo(img).fileName();
+            fi.fixable = !QFileInfo::exists(fi.target);
+            fi.message = QString("%1 is outside Figures/%2").arg(QDir(sc.root).relativeFilePath(img),
+                fi.fixable ? QString(" — Fix moves it there") : QString(" (Figures/ already has a file with that name)"));
+            out << fi;
+        }
+    }
+
+    // Papers, notes and other material that LaTeX never uses: Master keeps them in the
+    // Ancillary/ folder of their part or chapter, Classic in the base Papers/ folder.
+    if (layout != Layout::FreeStyle) {
+        static const QSet<QString> exts = {"pdf", "ps", "djvu", "md", "txt", "rtf", "doc", "docx", "key", "ppt",
+                                           "pptx", "epub", "bib", "nb", "html", "zip"};
+        // Everything the book's text names (file names in {…}, comma lists split) is in use.
+        QSet<QString> named;
+        static const QRegularExpression braces(R"(\{([^{}\n]*)\})");
+        for (const QString &f : sc.files) {
+            auto it = braces.globalMatch(textOf(f));
+            while (it.hasNext())
+                for (const QString &part : it.next().captured(1).split(',')) {
+                    const QFileInfo fi(part.trimmed());
+                    named << fi.fileName() << fi.completeBaseName();
+                }
+        }
+        const QString base = QFileInfo(master).completeBaseName();
+        QDirIterator di(sc.root, QDir::Files, QDirIterator::Subdirectories);
+        while (di.hasNext()) {
+            const QString p = clean(di.next());
+            const QFileInfo fi(p);
+            const QString rel = QDir(sc.root).relativeFilePath(p);
+            if (!exts.contains(fi.suffix().toLower())) continue;
+            if (rel.startsWith(".") || rel.contains("/.")) continue;            // .git, .mastertex …
+            if (dirOf(p) == sc.root) continue;                                    // build outputs etc.
+            if (used.contains(p) || rel.contains("/Figures/") || rel.startsWith("Figures/")) continue;
+            if (named.contains(fi.fileName()) || named.contains(fi.completeBaseName())) continue;
+            if (QFileInfo::exists(fi.absolutePath() + "/" + fi.completeBaseName() + ".tex")) continue;   // a compiled .tex
+            if (fi.completeBaseName() == base) continue;
+            QString target;
+            if (layout == Layout::Master) {
+                // only material lying directly in a part/chapter folder (one with a main.tex)
+                const QString d = dirOf(p);
+                if (QFileInfo(d).fileName() == "Ancillary" || !QFileInfo::exists(d + "/main.tex")) continue;
+                target = d + "/Ancillary/" + fi.fileName();
+            } else {
+                if (rel.startsWith("Papers/")) continue;
+                target = sc.root + "/Papers/" + fi.fileName();
+            }
+            FigureIssue x;
+            x.kind = "ancillary";
+            x.image = p;
+            x.file = p;
+            x.target = target;
+            x.fixable = !QFileInfo::exists(target);
+            x.message = QString("%1%2").arg(rel, x.fixable ? " → " + QDir(sc.root).relativeFilePath(target)
+                                                           : QString(" (a file with that name is already there)"));
+            out << x;
+        }
     }
     for (const QString &img : allImages) {
         if (used.contains(img)) continue;
@@ -963,25 +1035,28 @@ Restructure::Plan fixFigureFiles(const QString &master, const QStringList &files
 {
     Q_UNUSED(files);
     Restructure::Plan plan;
-    plan.title = "Fix figure files";
+    plan.title = "Fix figure and ancillary files";
     textCache().clear();
     Scan sc = scanBook(master);
 
     QHash<QString, QString> newPathOf;   // image (old abs) -> new abs
+    QSet<QString> taken;
     for (const FigureIssue &fi : toFix) {
-        if (!fi.fixable) continue;
-        if (fi.kind == "misplaced") {
-            const QString home = chapterDirOf(sc.root, fi.file);
-            if (home.isEmpty()) continue;
-            Restructure::Relocation r;
-            r.from = fi.image;
-            r.toDir = home + "/Figures";
-            r.newName = QFileInfo(fi.image).fileName();
-            plan.relocations << r;
-            newPathOf.insert(fi.image, r.toDir + "/" + r.newName);
-            plan.steps << QString("Move %1 → %2").arg(QDir(sc.root).relativeFilePath(fi.image),
-                                                       QDir(sc.root).relativeFilePath(r.toDir + "/" + r.newName));
+        if (!fi.fixable || fi.target.isEmpty() || (fi.kind != "misplaced" && fi.kind != "ancillary")) continue;
+        if (taken.contains(fi.target)) continue;   // two files with the same name: move only the first
+        taken.insert(fi.target);
+        Restructure::Relocation r;
+        r.from = fi.image;
+        r.toDir = dirOf(fi.target);
+        r.newName = QFileInfo(fi.target).fileName();
+        plan.relocations << r;
+        if (fi.kind == "misplaced") newPathOf.insert(fi.image, fi.target);
+        if (fi.kind == "ancillary") {
+            const QString d = dirOf(fi.target);
+            if (!QFileInfo(d).isDir()) plan.createDirs << d;
         }
+        plan.steps << QString("Move %1 → %2").arg(QDir(sc.root).relativeFilePath(fi.image),
+                                                   QDir(sc.root).relativeFilePath(fi.target));
     }
     struct Edit { int pos, len; QString text; };
     QHash<QString, QVector<Edit>> edits;

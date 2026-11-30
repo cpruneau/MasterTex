@@ -69,6 +69,7 @@ public:
     explicit ChecksPanel(QWidget *parent = nullptr);
     void setMaster(const QString &master) { m_master = master; }
     void setApplier(PlanApplier a) { m_apply = std::move(a); }
+    void setLayout(Restructure::Layout l) { m_layout = l; }
 
     void runCheck(BookTools::CheckKind kind);
     void runFigureFiles();
@@ -86,4 +87,5 @@ private:
     QCheckBox *m_commented;
     QPushButton *m_fix;
     QVector<BookTools::FigureIssue> m_figIssues;
+    Restructure::Layout m_layout = Restructure::Layout::Master;
 };
