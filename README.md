@@ -2,6 +2,12 @@
 
 A LaTeX editor for large multi-file projects (Qt 6 / C++).
 
+## User manual
+
+The user manual is in [`docs/`](docs/index.html): plain HTML pages, no build step. Open
+`docs/index.html` in a browser, or publish it with GitHub Pages
+(Settings › Pages › Deploy from a branch › `main`, folder `/docs`).
+
 ## Build on macOS
 
 You need Qt 6 (6.4 or newer), CMake, and the Xcode command-line tools (`xcode-select --install`).

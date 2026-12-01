@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book-wide tools — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html" aria-current="page">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Book-wide tools</h1>
+<p class="lead">Tools that work across every file of the book at once. Each one shows you what it will change before it changes anything, and all of them can be reversed with <span class="menu">Tools › Undo Last Book-Wide Change…</span>.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#replace-in-all-files">Replace in All Files</a></li><li><a href="#renaming-files-and-folders">Renaming files and folders</a></li><li><a href="#rebase-labels">Rebase Labels</a></li><li><a href="#the-checks-pane">The Checks pane</a></li><li><a href="#undo-last-book-wide-change">Undo Last Book-Wide Change</a></li></ul></nav>
+
+<h2 id="replace-in-all-files">Replace in All Files</h2>
+<p><span class="menu">Edit › Replace in All Files…</span> <kbd>⇧⌘F</kbd></p>
+<ol>
+  <li>Type what to <strong>Find</strong> and what to <strong>Replace with</strong>. Options: <strong>Match case</strong>, <strong>Whole word</strong>, <strong>Regex</strong> (use <code>\1</code>, <code>\2</code> … in the replacement), and <strong>Also other .tex files in the folder</strong> to include drafts and copies the book doesn't include.</li>
+  <li>Click <strong>Search</strong>. Every match is listed with its file and line and what the line <strong>Becomes</strong>, each with a checkbox.</li>
+  <li>Untick the matches to leave alone and click <strong>Replace Checked</strong>. All the replacements are made in one step that can be undone.</li>
+</ol>
+
+<h2 id="renaming-files-and-folders">Renaming files and folders</h2>
+<p>Right-click a file or folder in the <a href="structure.html#the-files-browser">Files browser</a> › <strong>Rename…</strong>, or an item in the Structure pane › <strong>Rename File “…”…</strong>.</p>
+<p>MasterTex lists every reference it will update and asks before renaming. It updates every <code>\input</code>, <code>\include</code>, <code>\subfile</code>, <code>\includegraphics</code>, <code>\includepdf</code>, <code>\bibliography</code>, <code>\addbibresource</code> and similar command that points at the file, or into the folder.</p>
+
+<h2 id="rebase-labels">Rebase Labels</h2>
+<p><span class="menu">Edit › Rebase Labels › Rebase (Current File)…</span> or <span class="menu">Rebase All Files…</span></p>
+<p>Rebuilds labels into one systematic form that says where each one lives:</p>
+<pre><code>type:Chapter:Section:Subsection:Name</code></pre>
+<ul>
+  <li>Each level is a short name taken from its heading's title: an acronym in parentheses if the title has one, otherwise its first significant word.</li>
+  <li>A section never repeats its chapter's name. Siblings that would get the same name get initials instead, e.g. <code>ChargeBF</code> / <code>ChargeC</code>.</li>
+  <li>The <em>type</em> is one prefix per kind of object: <code>eq</code>, <code>sec</code>, <code>ch</code>, <code>part</code>, <code>fig</code>, <code>tab</code>, <code>prob</code>, <code>thm</code> ….</li>
+</ul>
+<p>Options:</p>
+<ul>
+  <li><strong>Start with the Part</strong>: put the part's name first;</li>
+  <li><strong>down to Section / Subsection / Subsubsection</strong>: how deep the path goes;</li>
+  <li><strong>One prefix per kind</strong>: turn variants such as <code>eqn:</code>, <code>equation:</code> or <code>Eq:</code> into <code>eq:</code>;</li>
+  <li><strong>Also labels in other .tex files</strong>: include drafts and copies in the folder;</li>
+  <li><strong>Show only items to review</strong>.</li>
+</ul>
+<p>A table shows each <strong>Current label</strong>, its <strong>New label</strong>, <strong>Where</strong> it is and how many <strong>References</strong> point at it. Click <strong>Rebase</strong> to apply. Every <code>\ref</code>, <code>\eqref</code> and similar reference in every <code>.tex</code> file of the folder follows the new name.</p>
+<ul>
+  <li>Two labels that would get the same new name are numbered <code>-2</code>, <code>-3</code> ….</li>
+  <li>A label defined more than once: each reference is pointed at the nearest definition.</li>
+  <li>Labels whose kind can't be told are left unchanged.</li>
+</ul>
+<p>After rebasing, a <strong>review list</strong> of labels worth a second look goes to the Checks pane.</p>
+
+<h2 id="the-checks-pane">The Checks pane</h2>
+<p>Run the checks from <span class="menu">Tools › Checks</span> or from the buttons in the Checks pane itself. Tick <strong>Include commented-out chapters</strong> to look at those too. Double-click a finding to go to it.</p>
+<h3 id="check-eqs-check-tabs-check-figs">Check Eqs, Check Tabs, Check Figs</h3>
+<p>For equations, tables or figures, these list:</p>
+<ul>
+  <li>items with no label;</li>
+  <li>a label placed before the caption (so <code>\ref</code> may give the wrong number);</li>
+  <li>a missing caption;</li>
+  <li>references to labels that don't exist, or that are in commented-out chapters;</li>
+  <li>duplicate labels and unused labels.</li>
+</ul>
+<h3 id="figure-ancillary-files">Figure &amp; Ancillary Files</h3>
+<p><span class="menu">Tools › Checks › Check / Fix Figure Files…</span> looks at the files themselves:</p>
+<ul>
+  <li><strong>Missing image files</strong>, with the right file found by name and path when it exists elsewhere;</li>
+  <li><strong>Images in another chapter's folder</strong> (in the wrong place for the layout);</li>
+  <li><strong>Images shared by several chapters</strong>;</li>
+  <li><strong>Images not used anywhere</strong>;</li>
+  <li>papers and notes outside <code>Ancillary/</code> (Master) or <code>Papers/</code> (Classic).</li>
+</ul>
+<p>Tick the findings you want fixed and click <strong>Fix Checked</strong>. MasterTex lists what it will do and asks first.</p>
+
+<h2 id="undo-last-book-wide-change">Undo Last Book-Wide Change</h2>
+<p><span class="menu">Tools › Undo Last Book-Wide Change…</span> reverses the most recent restructure, rename, label rebase, replace in all files, figure fix, missing-file fix or folder addition, restoring every file exactly. If you have edited any of those files since, MasterTex warns you and lists them before going ahead. See <a href="restructure.html#undo-and-safety">Undo and safety</a>.</p>
+
+<footer class="pager"><a class="prev" href="restructure.html">← Restructuring a book</a><a class="next" href="building.html">Compiling and the PDF →</a></footer>
+</main>
+</div>
+</body>
+</html>

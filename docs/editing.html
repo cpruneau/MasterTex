@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editing — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html" aria-current="page">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Editing</h1>
+<p class="lead">The editor has line numbers and LaTeX highlighting, plus menus, wizards and shortcuts for inserting LaTeX, finding text and moving around a long file.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#writing-aids">Writing aids</a></li></ul></nav>
+
+<h2 id="files-and-saving">Files and saving</h2>
+<ul>
+  <li><span class="menu">File › New File…</span> <kbd>⌘N</kbd> asks for a name and location (in the book's folder by default) and opens the new file; <span class="menu">File › Open File…</span> <kbd>⌘O</kbd> opens <code>.tex</code>, <code>.bib</code>, <code>.sty</code>, <code>.cls</code> or any other file.</li>
+  <li><span class="menu">Save</span> <kbd>⌘S</kbd>, <span class="menu">Save As…</span> <kbd>⇧⌘S</kbd>, <span class="menu">Save All</span> <kbd>⌥⌘S</kbd>. Compiling saves all open files first.</li>
+  <li><span class="menu">Close File</span> <kbd>⌘W</kbd> and <span class="menu">Close Window</span> <kbd>⇧⌘W</kbd> ask before discarding unsaved changes.</li>
+  <li>An unsaved file shows a marker in its tab, in every window that shows it.</li>
+</ul>
+<h3 id="safety">Safety</h3>
+<ul>
+  <li><strong>Atomic saves</strong>: a file is written to a temporary copy first and then swapped in, so a crash in the middle of a save can't leave it half-written.</li>
+  <li><strong>Autosave</strong>: every minute, unsaved changes are copied to a separate autosave area (your original files are not touched). If MasterTex closes unexpectedly, the next time you open that file it offers to <strong>recover unsaved changes</strong>.</li>
+  <li>MasterTex does not reopen the previous session when it starts.</li>
+</ul>
+
+<h2 id="inserting-latex">Inserting LaTeX</h2>
+<p>The <span class="menu">LaTeX</span>, <span class="menu">Math</span>, <span class="menu">Wizards</span> and <span class="menu">Bibliography</span> menus and the LaTeX toolbar insert commands and environments at the cursor. Two rules make them quicker to use:</p>
+<ul>
+  <li>The cursor lands where you type next, usually inside the braces or the environment.</li>
+  <li>If text is selected, it is put inside the command. Select a word and press <kbd>⌘B</kbd> to get <code>\textbf{word}</code>.</li>
+</ul>
+<p>The <a href="menus.html#latex">menu reference</a> lists everything available. Some commands do more than insert text:</p>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><span class="menu">LaTeX › \documentclass…</span></td><td class="wrap">Lists the document classes installed in your TeX distribution (type to filter), with font size, paper and options.</td></tr>
+<tr><td><span class="menu">LaTeX › \usepackage…</span></td><td class="wrap">Lists installed packages. <kbd>⌘</kbd>-click to pick several; package options are optional (e.g. <code>margin=1in</code>).</td></tr>
+<tr><td><span class="menu">LaTeX › Sectioning</span></td><td class="wrap">Asks for the title and inserts the heading with a matching label: <code>part:</code>, <code>ch:</code> or <code>sec:</code> followed by a short form of the title. Paragraphs get no label.</td></tr>
+<tr><td><span class="menu">\ref{} (choose label)…</span> <kbd>⌥⌘R</kbd></td><td class="wrap">Pick a label of the book from a list.</td></tr>
+<tr><td><span class="menu">\cite{} (choose entry)…</span> <kbd>⌥⌘C</kbd></td><td class="wrap">Pick a key from the book's bibliography.</td></tr>
+<tr><td><span class="menu">Insert \ref to Next / Previous Label</span> <kbd>⌥⌘]</kbd> <kbd>⌥⌘[</kbd></td><td class="wrap">Inserts a <code>\ref</code> to the nearest <code>\label</code> after (or before) the cursor in this file.</td></tr>
+<tr><td><span class="menu">Input / Include Files › \input{file}…</span></td><td class="wrap">Choose a file; the path is written relative to the book.</td></tr>
+<tr><td><span class="menu">Edit › Insert Unicode Character…</span></td><td class="wrap">Type a code point such as <code>03B1</code> or <code>U+212B</code> and see a preview.</td></tr>
+<tr><td><span class="menu">Tools › Generate Random Text (Lorem Ipsum)…</span></td><td class="wrap">Inserts the number of placeholder paragraphs you ask for.</td></tr>
+</table></div>
+
+<h3 id="wizards">Wizards</h3>
+<div class="tablewrap"><table>
+<tr><th>Wizard</th><th>Asks for</th></tr>
+<tr><td>Figure…</td><td class="wrap">Image file (Browse… for PDF, PNG, JPG, EPS or SVG), caption, label (suggested from the file name as <code>fig:…</code>), width as a fraction of <code>\linewidth</code>, placement, centring.</td></tr>
+<tr><td>Table…</td><td class="wrap">Rows, columns, alignment (e.g. <code>lcr</code>), header row, booktabs rules (<code>\toprule</code>, <code>\midrule</code>, <code>\bottomrule</code>), caption, label.</td></tr>
+<tr><td>List…</td><td class="wrap">Type (itemize, enumerate, description) and items.</td></tr>
+<tr><td>Matrix…</td><td class="wrap">Type (<code>matrix</code>, <code>pmatrix</code>, <code>bmatrix</code>, <code>Bmatrix</code>, <code>vmatrix</code>, <code>Vmatrix</code>), rows, columns.</td></tr>
+<tr><td>New Chapter File…</td><td class="wrap">Chapter title, folder, file name, and whether to insert it with <code>\include</code> or <code>\input</code>. In the Master layout it can give the chapter its own folder with <code>Figures/</code> and <code>Ancillary/</code>. The new file is created and opened, and the include line is inserted at the cursor.</td></tr>
+<tr><td>New Bibliography Entry…</td><td class="wrap">Type (article, book, inproceedings, incollection, phdthesis, techreport, misc), key, authors, title, year, journal/publisher/booktitle, DOI.</td></tr>
+</table></div>
+
+<h3 id="symbols">Symbols</h3>
+<p>The <span class="menu">Math › Symbols</span> submenus and the Symbols pane (<kbd>⌥⌘Y</kbd>) show each symbol next to its LaTeX command, in five groups: Greek, Operators, Relations, Arrows and Physics. Click one to insert it.</p>
+
+<h2 id="find-and-replace">Find and replace</h2>
+<h3 id="in-the-current-file">In the current file</h3>
+<p><kbd>⌘F</kbd> opens the find bar under the editor; <kbd>⌥⌘F</kbd> opens it with the replace field. Options: <strong>Match case</strong>, <strong>Whole word</strong> and <strong>Regex</strong>. With Regex on, use <code>\1</code>, <code>\2</code> … in the replacement for the captured groups.</p>
+<ul>
+  <li><strong>◀ Prev</strong> / <strong>Next ▶</strong> (<kbd>⇧⌘G</kbd> / <kbd>⌘G</kbd>) find the previous or next match, wrapping around the file.</li>
+  <li><strong>Count</strong> counts the matches; <strong>Select All</strong> highlights all of them.</li>
+  <li><strong>Replace ◀</strong> / <strong>Replace ▶</strong> replace the current match and move on; <strong>Replace All</strong> replaces every match in this file.</li>
+  <li><kbd>Esc</kbd> closes the bar.</li>
+</ul>
+<h3 id="in-the-whole-book">In the whole book</h3>
+<p><span class="menu">Edit › Replace in All Files…</span> <kbd>⇧⌘F</kbd>. See <a href="book-tools.html#replace-in-all-files">Replace in All Files</a>.</p>
+
+<h3 id="occurrences-of-a-word">Occurrences of a word</h3>
+<p><kbd>⌘D</kbd> selects the next occurrence of the word at the cursor (or the selection), <kbd>⇧⌘D</kbd> the previous one, and <kbd>⇧⌘L</kbd> highlights all of them. <kbd>Esc</kbd> clears the highlight.</p>
+
+<h2 id="moving-around">Moving around</h2>
+<ul>
+  <li><strong>Go to line</strong>: <kbd>⌘L</kbd>.</li>
+  <li><strong>Previous / next change</strong>: <kbd>⌃⌥↑</kbd> / <kbd>⌃⌥↓</kbd> jump between the places you have edited in this file.</li>
+  <li><strong>Go back / go forward</strong>: <kbd>⌃−</kbd> returns to where you were before the last jump (from the Structure pane, an issue, a bookmark …); press it again to come back.</li>
+  <li><strong>Bookmarks</strong>: <kbd>⌥⌘1</kbd> … <kbd>⌥⌘9</kbd> set or clear bookmark 1–9 on the current line; <kbd>⌘1</kbd> … <kbd>⌘9</kbd> go to it. <span class="menu">Edit › Toggle Bookmark › Clear All Bookmarks</span> removes them all.</li>
+</ul>
+
+<h2 id="line-and-text-operations">Line and text operations</h2>
+<div class="tablewrap"><table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>⇧⌘K</kbd></td><td>Delete line</td></tr>
+<tr><td><kbd>⌥⌘X</kbd></td><td>Cut the line (or the selection)</td></tr>
+<tr><td><kbd>⌥↑</kbd> <kbd>⌥↓</kbd></td><td>Move the line(s) up or down</td></tr>
+<tr><td><kbd>⇧⌥↓</kbd></td><td>Duplicate the line(s)</td></tr>
+<tr><td><kbd>⌃A</kbd> <kbd>⌃E</kbd></td><td>Beginning / end of line</td></tr>
+<tr><td><kbd>⌃K</kbd> <kbd>⌃U</kbd></td><td>Delete to end / to beginning of line</td></tr>
+<tr><td><kbd>⌘/</kbd></td><td>Comment or uncomment the line(s)</td></tr>
+<tr><td>—</td><td class="wrap"><span class="menu">Edit › Line Operations › Sort Lines</span> sorts the selected lines.</td></tr>
+<tr><td>—</td><td class="wrap"><span class="menu">Edit › Text Operations</span>: lowercase, uppercase, title case (strict), and title case (smart), which keeps short words such as “of”, “the” and “and” lowercase and leaves acronyms and LaTeX commands alone.</td></tr>
+</table></div>
+
+<h2 id="writing-aids">Writing aids</h2>
+<ul>
+  <li><span class="menu">Tools › Thesaurus</span> looks up the word at the cursor in the macOS Dictionary app, which includes a thesaurus.</li>
+  <li><span class="menu">Tools › Find Repetitions</span> lists words repeated close together (see <a href="window.html#repetitions">Repetitions</a>).</li>
+  <li>macOS adds AutoFill, Start Dictation and Emoji &amp; Symbols to the Edit menu.</li>
+</ul>
+
+<footer class="pager"><a class="prev" href="structure.html">← Structure and Files browsers</a><a class="next" href="restructure.html">Restructuring a book →</a></footer>
+</main>
+</div>
+</body>
+</html>

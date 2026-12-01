@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html" aria-current="page">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Getting started</h1>
+<p class="lead">Build MasterTex, then create a new book or open one you already have, and compile it.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#what-you-need">What you need</a></li><li><a href="#building-mastertex">Building MasterTex</a></li><li><a href="#creating-a-new-book">Creating a new book</a></li><li><a href="#opening-an-existing-book">Opening an existing book</a></li><li><a href="#compiling">Compiling</a></li></ul></nav>
+
+<h2 id="what-you-need">What you need</h2>
+<ul>
+  <li>A Mac with a TeX distribution, normally <a href="https://www.tug.org/mactex/">MacTeX</a>. MasterTex uses its <code>latexmk</code>, <code>pdflatex</code>/<code>xelatex</code>/<code>lualatex</code>, <code>bibtex</code>/<code>biber</code>, <code>makeindex</code>, <code>makeglossaries</code> and <code>synctex</code>.</li>
+  <li>To build MasterTex from source: Qt 6.4 or newer, CMake and the Xcode command-line tools (<code>xcode-select --install</code>). The built-in PDF pane needs the <strong>Qt PDF</strong> module (Qt Maintenance Tool › Additional Libraries › Qt PDF). Without it, PDFs open in the system viewer.</li>
+</ul>
+
+<h2 id="building-mastertex">Building MasterTex</h2>
+<h3 id="for-yourself">For yourself</h3>
+<pre><code>cd ~/Developer/MasterTex
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Developer/Qt6/6.12.0/macos
+cmake --build build -j8
+open build/MasterTex.app</code></pre>
+<p>Point <code>CMAKE_PREFIX_PATH</code> at your own Qt installation (with Homebrew: <code>"$(brew --prefix qt)"</code>). This app uses the Qt libraries on your Mac, so it only runs where Qt is installed.</p>
+
+<h3 id="a-standalone-app-for-any-mac">A standalone app for any Mac</h3>
+<pre><code>./deploy.sh            # dist/MasterTex.app and dist/MasterTex-&lt;version&gt;.dmg
+./deploy.sh --no-dmg   # the app only
+QT_DIR=~/Qt/6.12.0/macos ./deploy.sh   # if Qt is not found automatically</code></pre>
+<p><code>deploy.sh</code> builds a Release version, copies the Qt frameworks and plugins into the app, signs it ad hoc and checks that nothing still points at your Qt installation. The app is not notarized: on another Mac, right-click it and choose <strong>Open</strong> the first time.</p>
+
+<h2 id="creating-a-new-book">Creating a new book</h2>
+<p>Choose <span class="menu">File › New Project…</span> <kbd>⌥⌘N</kbd> and fill in:</p>
+<div class="tablewrap"><table>
+<tr><th>Field</th><th>What it does</th></tr>
+<tr><td>Create in / Folder name</td><td class="wrap">Where the book goes. MasterTex creates a new folder with this name; it must not exist yet.</td></tr>
+<tr><td>Title, Author</td><td class="wrap">Written into <code>\title</code> and <code>\author</code>.</td></tr>
+<tr><td>Document class</td><td class="wrap"><code>book</code> (default), <code>report</code>, <code>memoir</code>, <code>scrbook</code> or <code>article</code>. An article gets <code>main.tex</code> and <code>\section</code>s; the others get <code>book.tex</code> and <code>\chapter</code>s.</td></tr>
+<tr><td>Chapters to start with</td><td class="wrap">How many empty chapter files to create, each with a heading and a label such as <code>ch:Chapter1</code>.</td></tr>
+<tr><td>How should the book keep its files?</td><td class="wrap">The <a href="layouts.html">project layout</a>: Classic, Master or FreeStyle.</td></tr>
+</table></div>
+<p>The master file loads <code>inputenc</code>, <code>fontenc</code>, <code>graphicx</code>, <code>amsmath</code>, <code>amssymb</code> and <code>hyperref</code>, and has a title page, a table of contents and one <code>\input</code> per chapter. Book-like classes (except <code>report</code>) also get <code>\frontmatter</code>, <code>\mainmatter</code> and <code>\backmatter</code>.</p>
+
+<h2 id="opening-an-existing-book">Opening an existing book</h2>
+<p>Choose <span class="menu">File › Open Project…</span> <kbd>⇧⌘O</kbd> and select the book's <strong>master</strong> file, the one containing <code>\documentclass</code>. Recently opened books are listed under <span class="menu">File › Recent Projects</span>.</p>
+<p>Other ways in:</p>
+<ul>
+  <li>Open any file with <span class="menu">File › Open File…</span> <kbd>⌘O</kbd>. If no book is open yet and the file contains <code>\documentclass</code>, it becomes the project.</li>
+  <li>A chapter file can name its master in its first lines, so that opening or compiling it builds the whole book:
+<pre><code>% !TEX root = ../main.tex</code></pre></li>
+  <li>In the <a href="structure.html#the-files-browser">Files browser</a>, right-click a <code>.tex</code> file › <strong>Open as Project (master file)</strong>. If a book is already open, it opens in a new window.</li>
+</ul>
+<p>If the book has no stored layout, MasterTex detects one (see <a href="layouts.html#detection">Detection</a>). The status bar shows it as <strong>Layout: … (detected)</strong>; click it to confirm or change it.</p>
+
+<h2 id="compiling">Compiling</h2>
+<p>Press <kbd>⌘R</kbd> (<span class="menu">Tools › Compile</span>) to run <code>latexmk</code> on the master file, or <kbd>⇧⌘B</kbd> (<span class="menu">Tools › Build &amp; View</span>) to compile and then show the PDF. All open files are saved first. Errors and warnings appear in the <strong>Issues</strong> tab and the full output in <strong>Build Log</strong>. See <a href="building.html">Compiling and the PDF</a>.</p>
+<div class="note"><p>Apps started from the Dock don't see your shell's <code>PATH</code>. MasterTex looks in <code>/Library/TeX/texbin</code> (MacTeX) and the Homebrew folders by default; if your TeX programs live elsewhere, add their folder to the search path in <span class="menu">Options › Settings…</span>.</p></div>
+
+<footer class="pager"><a class="prev" href="index.html">← Overview</a><a class="next" href="layouts.html">Project layouts →</a></footer>
+</main>
+</div>
+</body>
+</html>

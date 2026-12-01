@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html" aria-current="page">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>MasterTex user manual</h1>
+<p class="lead">MasterTex is a LaTeX editor for large books spread over many files. It understands how a book is put together (parts, chapters, sections, figures, labels and citations across every file) and can reorganise the files for you safely.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#what-mastertex-does">What MasterTex does</a></li><li><a href="#where-to-start">Where to start</a></li><li><a href="#conventions-in-this-manual">Conventions in this manual</a></li></ul></nav>
+
+<h2 id="what-mastertex-does">What MasterTex does</h2>
+<ul>
+  <li><strong>Reads the whole book.</strong> Open the master <code>.tex</code> file and MasterTex follows every <code>\input</code>, <code>\include</code>, <code>\subfile</code>, <code>\import</code> and <code>\subimport</code>. It builds one outline of the book, a tree of its files, and a list of every label, reference, citation and image.</li>
+  <li><strong>Finds problems before LaTeX does.</strong> Missing files and images, duplicate labels, references to labels that don't exist, and citations missing from the bibliography are listed in the <a href="window.html#messages-issues-build-log-repetitions">Issues</a> pane as you type.</li>
+  <li><strong>Restructures the book.</strong> Drag chapters and sections into a new order, to another part or chapter, or to a different level. MasterTex moves the files and folders, shifts the headings, rewrites every path, and can undo it all exactly. See <a href="restructure.html">Restructuring a book</a>.</li>
+  <li><strong>Works across the whole book.</strong> Replace text in every file, rename files with all their references, renumber labels systematically, and check equations, tables, figures and figure files. See <a href="book-tools.html">Book-wide tools</a>.</li>
+  <li><strong>Compiles and shows the PDF.</strong> <code>latexmk</code> builds the book; the PDF appears beside the source, and <a href="building.html#jumping-between-source-and-pdf-synctex">SyncTeX</a> jumps both ways between them.</li>
+  <li><strong>Keeps your work safe.</strong> Saves are atomic and unsaved changes are autosaved every minute. Every book-wide change is journaled so it can be undone.</li>
+</ul>
+
+<h2 id="where-to-start">Where to start</h2>
+<div class="cards">
+  <a href="getting-started.html"><strong>Getting started</strong><span>Install, create or open a book, compile it.</span></a>
+  <a href="layouts.html"><strong>Project layouts</strong><span>Classic, Master and FreeStyle: how the book keeps its files.</span></a>
+  <a href="window.html"><strong>The main window</strong><span>Panes, toolbars, status bar, several windows.</span></a>
+  <a href="structure.html"><strong>Structure and Files browsers</strong><span>Outline, Files and References tabs.</span></a>
+  <a href="editing.html"><strong>Editing</strong><span>Inserting LaTeX, find and replace, bookmarks, wizards.</span></a>
+  <a href="restructure.html"><strong>Restructuring a book</strong><span>Reorder and move chapters and sections by dragging.</span></a>
+  <a href="book-tools.html"><strong>Book-wide tools</strong><span>Replace in all files, rename, rebase labels, checks.</span></a>
+  <a href="building.html"><strong>Compiling and the PDF</strong><span>latexmk, bibliography, PDF pane and SyncTeX.</span></a>
+  <a href="menus.html"><strong>Menu reference</strong><span>Every menu command, in menu order.</span></a>
+  <a href="shortcuts.html"><strong>Keyboard shortcuts</strong><span>All shortcuts on one page.</span></a>
+</div>
+
+<h2 id="conventions-in-this-manual">Conventions in this manual</h2>
+<p>MasterTex runs on macOS. Shortcuts use the Mac key symbols: <kbd>⌘</kbd> Command, <kbd>⌥</kbd> Option, <kbd>⇧</kbd> Shift and <kbd>⌃</kbd> Control. Menu commands are written as <span class="menu">Tools › Compile</span>.</p>
+<p>The <em>book</em> or <em>project</em> is everything that hangs from one master file: the <code>.tex</code> file with <code>\documentclass</code>, and every file it includes, directly or indirectly.</p>
+<div class="note"><p>Some menu items are placeholders for features still to come: spell checking, user commands, user macros and the Preferences window. They appear greyed out or empty.</p></div>
+
+<footer class="pager"><span></span><a class="next" href="getting-started.html">Getting started →</a></footer>
+</main>
+</div>
+</body>
+</html>

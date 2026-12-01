@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structure and Files browsers — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html" aria-current="page">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Structure and Files browsers</h1>
+<p class="lead">The Structure pane shows the book as LaTeX will see it: its outline, its tree of included files, and its labels, references, citations and images. The Files pane shows the book's folder as it is on disk.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#how-mastertex-reads-the-book">How MasterTex reads the book</a></li><li><a href="#the-structure-pane">The Structure pane</a></li><li><a href="#the-files-browser">The Files browser</a></li><li><a href="#missing-files">Missing files</a></li></ul></nav>
+
+<h2 id="how-mastertex-reads-the-book">How MasterTex reads the book</h2>
+<p>Starting from the master file, MasterTex follows <code>\input</code>, <code>\include</code>, <code>\subfile</code>, <code>\import</code> and <code>\subimport</code> through every file. It reads the text in your open editors, not the saved files, so the browsers include changes you haven't saved yet and update as you type.</p>
+
+<h2 id="the-structure-pane">The Structure pane</h2>
+<p>At the top are a <strong>filter box</strong> and the <strong>Restructure…</strong> button, which opens the <a href="restructure.html">Restructure window</a>. Below them are three tabs.</p>
+
+<h3 id="outline">Outline</h3>
+<p>Parts, chapters, sections and subsections across all files, in reading order. Figures and tables appear under the section they belong to, showing their caption (or “(no caption)”), label and image files. An image file that can't be found is shown in <strong style="color:#c0392b">red</strong>.</p>
+
+<h3 id="files">Files</h3>
+<p>The include tree: the master file, the files it includes, the files those include, and so on, plus the bibliography files. A file that is included but doesn't exist is red, with a note saying which file and line include it (“Missing — included from …”).</p>
+
+<h3 id="references">References</h3>
+<ul>
+  <li><strong>Labels</strong>: every <code>\label</code>, with where it is defined and every place it is used.</li>
+  <li><strong>Undefined references</strong>: <code>\ref</code>-type commands pointing at labels that don't exist.</li>
+  <li><strong>Citations</strong>: every cited key, with its uses and its entry in the <code>.bib</code> file. The heading shows how many keys are cited and how many entries the bibliography has.</li>
+  <li><strong>Bibliography entries never cited</strong>.</li>
+  <li><strong>Images</strong>: every image file, with every place it is used.</li>
+</ul>
+
+<h3 id="using-the-tree">Using the tree</h3>
+<ul>
+  <li><strong>Double-click</strong> an item (or select it and press <kbd>Return</kbd>) to open its file at that line.</li>
+  <li>Type in the <strong>filter box</strong> to search all three tabs at once by title, label, citation key or file name.</li>
+  <li><strong>Right-click</strong> an item for:
+    <ul>
+      <li><strong>Open</strong> and <strong>Open in New Window</strong>;</li>
+      <li><strong>Rename File “…”…</strong>: renames the file holding that section, the included file, the <code>.bib</code> file or the image, and updates every reference to it (see <a href="book-tools.html#renaming-files-and-folders">Renaming</a>). The master file can't be renamed here;</li>
+      <li><strong>Expand All</strong> and <strong>Collapse All</strong>.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="the-files-browser">The Files browser</h2>
+<p>The book's folder as it is on disk, including files the book doesn't use.</p>
+<ul>
+  <li><strong>Double-click</strong> a file to open it. Images and other non-text files open in their default app.</li>
+  <li><strong>Right-click</strong> for:
+    <ul>
+      <li><strong>Open</strong> and <strong>Open in New Window</strong>;</li>
+      <li><strong>Open as Project (master file)</strong>, for <code>.tex</code> files: makes this file the project, or opens it as a project in a new window if a book is already open;</li>
+      <li><strong>Open with Default App</strong>;</li>
+      <li><strong>Rename…</strong>: renames the file or folder and updates every path in the book that points at it or into it.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="missing-files">Missing files</h2>
+<p>When an <code>\input</code> or <code>\include</code> points at a file that doesn't exist, it is red in the Files tab and listed under Issues. To fix it, open the <a href="restructure.html#fixing-missing-files">Restructure window</a> and double-click the red entry: MasterTex can create the file where the book expects it, or find it elsewhere and move it into place.</p>
+
+<footer class="pager"><a class="prev" href="window.html">← The main window</a><a class="next" href="editing.html">Editing →</a></footer>
+</main>
+</div>
+</body>
+</html>

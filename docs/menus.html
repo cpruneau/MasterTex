@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu reference — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html" aria-current="page">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Menu reference</h1>
+<p class="lead">Every menu command, in menu order. Commands that insert LaTeX put the cursor where you type next, and wrap the selected text when there is one.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#mastertex">MasterTex</a></li><li><a href="#file">File</a></li><li><a href="#edit">Edit</a></li><li><a href="#tools">Tools</a></li><li><a href="#latex">LaTeX</a></li><li><a href="#math">Math</a></li><li><a href="#wizards">Wizards</a></li><li><a href="#bibliography">Bibliography</a></li><li><a href="#macros">Macros</a></li><li><a href="#view">View</a></li><li><a href="#options">Options</a></li><li><a href="#help">Help</a></li></ul></nav>
+
+<h2 id="mastertex">MasterTex</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>About MasterTex</td><td></td><td class="wrap">Version and credits.</td></tr>
+<tr><td>Preferences…</td><td><kbd>⌘,</kbd></td><td class="wrap">Reserved for future settings (line endings, encoding).</td></tr>
+<tr><td>Quit MasterTex</td><td><kbd>⌘Q</kbd></td><td class="wrap">Closes every window, asking about unsaved changes first.</td></tr>
+</table></div>
+
+<h2 id="file">File</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>New Project…</td><td><kbd>⌥⌘N</kbd></td><td class="wrap">Create a new book. See <a href="getting-started.html#creating-a-new-book">Creating a new book</a>.</td></tr>
+<tr><td>New File…</td><td><kbd>⌘N</kbd></td><td class="wrap">Create and open a new file.</td></tr>
+<tr><td>Open File…</td><td><kbd>⌘O</kbd></td><td class="wrap">Open any file.</td></tr>
+<tr><td>Open Project…</td><td><kbd>⇧⌘O</kbd></td><td class="wrap">Open a book by choosing its master <code>.tex</code> file.</td></tr>
+<tr><td>Recent Projects</td><td></td><td class="wrap">Books opened recently.</td></tr>
+<tr><td>New Window</td><td><kbd>⇧⌘N</kbd></td><td class="wrap">Another window on the same book.</td></tr>
+<tr><td>Move Tab to New Window</td><td></td><td class="wrap">Move the current file to a new window.</td></tr>
+<tr><td>Save / Save As… / Save All</td><td><kbd>⌘S</kbd> <kbd>⇧⌘S</kbd> <kbd>⌥⌘S</kbd></td><td class="wrap">Atomic saves; see <a href="editing.html#safety">Safety</a>.</td></tr>
+<tr><td>Close File</td><td><kbd>⌘W</kbd></td><td class="wrap">Close the current tab.</td></tr>
+<tr><td>Close Window</td><td><kbd>⇧⌘W</kbd></td><td class="wrap">Close this window.</td></tr>
+</table></div>
+
+<h2 id="edit">Edit</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>Undo / Redo</td><td><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></td><td></td></tr>
+<tr><td>Cut / Copy / Paste</td><td><kbd>⌘X</kbd> <kbd>⌘C</kbd> <kbd>⌘V</kbd></td><td></td></tr>
+<tr><td>Selection › Select All</td><td><kbd>⌘A</kbd></td><td></td></tr>
+<tr><td>Selection › Select All Occurrences</td><td><kbd>⇧⌘L</kbd></td><td class="wrap">Highlight every occurrence of the word or selection; <kbd>Esc</kbd> clears.</td></tr>
+<tr><td>Selection › Select Previous / Next Occurrence</td><td><kbd>⇧⌘D</kbd> <kbd>⌘D</kbd></td><td></td></tr>
+<tr><td>Line Operations › Delete Line</td><td><kbd>⇧⌘K</kbd></td><td></td></tr>
+<tr><td>Line Operations › Cut Line or Selection</td><td><kbd>⌥⌘X</kbd></td><td></td></tr>
+<tr><td>Line Operations › Go to Beginning / End of Line</td><td><kbd>⌃A</kbd> <kbd>⌃E</kbd></td><td></td></tr>
+<tr><td>Line Operations › Delete to End / Beginning of Line</td><td><kbd>⌃K</kbd> <kbd>⌃U</kbd></td><td></td></tr>
+<tr><td>Line Operations › Move Line Up / Down</td><td><kbd>⌥↑</kbd> <kbd>⌥↓</kbd></td><td></td></tr>
+<tr><td>Line Operations › Duplicate Line</td><td><kbd>⇧⌥↓</kbd></td><td></td></tr>
+<tr><td>Line Operations › Sort Lines</td><td></td><td class="wrap">Sort the selected lines (two or more).</td></tr>
+<tr><td>Text Operations › To Lowercase / To Uppercase</td><td></td><td></td></tr>
+<tr><td>Text Operations › To Titlecase (Strict / Smart)</td><td></td><td class="wrap">Smart keeps short words lowercase and leaves acronyms and LaTeX commands alone.</td></tr>
+<tr><td>Search › Find…</td><td><kbd>⌘F</kbd></td><td class="wrap">Open the find bar.</td></tr>
+<tr><td>Search › Find Next / Find Previous</td><td><kbd>⌘G</kbd> <kbd>⇧⌘G</kbd></td><td></td></tr>
+<tr><td>Search › Continue Find</td><td><kbd>⌥⌘G</kbd></td><td class="wrap">Search again for the last term.</td></tr>
+<tr><td>Search › Count / Select All Matches</td><td></td><td></td></tr>
+<tr><td>Replace › Replace…</td><td><kbd>⌥⌘F</kbd></td><td class="wrap">Open the find bar with the replace field.</td></tr>
+<tr><td>Replace › Replace Next / Previous / All</td><td></td><td></td></tr>
+<tr><td>Replace › Replace in All Files…</td><td><kbd>⇧⌘F</kbd></td><td class="wrap">See <a href="book-tools.html#replace-in-all-files">Replace in All Files</a>. Also directly in the Edit menu.</td></tr>
+<tr><td>Rebase Labels › Rebase (Current File)… / Rebase All Files…</td><td></td><td class="wrap">See <a href="book-tools.html#rebase-labels">Rebase Labels</a>.</td></tr>
+<tr><td>Go To › Line…</td><td><kbd>⌘L</kbd></td><td></td></tr>
+<tr><td>Go To › Previous / Next Change</td><td><kbd>⌃⌥↑</kbd> <kbd>⌃⌥↓</kbd></td><td class="wrap">Jump between your edits in this file.</td></tr>
+<tr><td>Go To › Go Back / Go Forward (Toggle)</td><td><kbd>⌃−</kbd></td><td class="wrap">Return to where you were before the last jump, and back again.</td></tr>
+<tr><td>Go to Bookmark › Bookmark 1–9</td><td><kbd>⌘1</kbd>…<kbd>⌘9</kbd></td><td></td></tr>
+<tr><td>Toggle Bookmark › Bookmark 1–9</td><td><kbd>⌥⌘1</kbd>…<kbd>⌥⌘9</kbd></td><td class="wrap">Plus Clear All Bookmarks.</td></tr>
+<tr><td>Toggle Comment</td><td><kbd>⌘/</kbd></td><td class="wrap">Comment or uncomment the line(s).</td></tr>
+<tr><td>Insert Unicode Character…</td><td></td><td class="wrap">By code point, with a preview.</td></tr>
+</table></div>
+
+<h2 id="tools">Tools</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>Build &amp; View</td><td><kbd>⇧⌘B</kbd></td><td class="wrap">Compile, then show the PDF.</td></tr>
+<tr><td>Compile</td><td><kbd>⌘R</kbd></td><td class="wrap"><code>latexmk</code> on the master file.</td></tr>
+<tr><td>Compile All (full rebuild)</td><td><kbd>⇧⌘R</kbd></td><td class="wrap"><code>latexmk -g</code>.</td></tr>
+<tr><td>Stop Compile</td><td><kbd>⌘.</kbd></td><td></td></tr>
+<tr><td>View</td><td><kbd>⇧⌘V</kbd></td><td class="wrap">Show the PDF pane.</td></tr>
+<tr><td>Show Cursor Position in PDF</td><td><kbd>⌥⌘P</kbd></td><td class="wrap">SyncTeX: source → PDF.</td></tr>
+<tr><td>View PDF in External Viewer</td><td></td><td></td></tr>
+<tr><td>Bibliography / Glossary / Index</td><td></td><td class="wrap">BibTeX or Biber (chosen automatically), makeglossaries, makeindex.</td></tr>
+<tr><td>Commands › …</td><td></td><td class="wrap">latexmk, one run of pdfLaTeX / XeLaTeX / LuaLaTeX, BibTeX, Biber, makeindex, makeglossaries.</td></tr>
+<tr><td>User</td><td></td><td class="wrap">User commands: coming in a later version.</td></tr>
+<tr><td>Restructure Document…</td><td><kbd>⌥⌘T</kbd></td><td class="wrap">See <a href="restructure.html">Restructuring a book</a>.</td></tr>
+<tr><td>Undo Last Book-Wide Change…</td><td></td><td class="wrap">See <a href="book-tools.html#undo-last-book-wide-change">Undo</a>.</td></tr>
+<tr><td>Checks › Check Eqs / Check Tabs / Check Figs</td><td></td><td class="wrap">See <a href="book-tools.html#the-checks-pane">The Checks pane</a>.</td></tr>
+<tr><td>Checks › Check / Fix Figure Files…</td><td></td><td></td></tr>
+<tr><td>Clean Auxiliary Files</td><td></td><td class="wrap"><code>latexmk -c</code>.</td></tr>
+<tr><td>Open External Terminal</td><td></td><td></td></tr>
+<tr><td>View Log / Clear Log</td><td></td><td class="wrap">Open the <code>.log</code> file / empty the Build Log tab.</td></tr>
+<tr><td>View Log Markers</td><td></td><td class="wrap">Toggle: show build errors and warnings as dots beside the line numbers.</td></tr>
+<tr><td>Generate Random Text (Lorem Ipsum)…</td><td></td><td></td></tr>
+<tr><td>Check Spelling</td><td></td><td class="wrap">Coming in a later version.</td></tr>
+<tr><td>Thesaurus</td><td></td><td class="wrap">Look up the word at the cursor in the macOS Dictionary.</td></tr>
+<tr><td>Find Repetitions</td><td></td><td class="wrap">Words repeated within 12 words; see <a href="window.html#repetitions">Repetitions</a>.</td></tr>
+</table></div>
+
+<h2 id="latex">LaTeX</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Inserts</th></tr>
+<tr><td>\documentclass… / \usepackage…</td><td></td><td class="wrap">Pickers listing what is installed in your TeX distribution.</td></tr>
+<tr><td>AMS Packages</td><td></td><td class="wrap"><code>amsmath</code>, <code>amssymb</code> and <code>amsthm</code>.</td></tr>
+<tr><td>\begin{document} … \end{document}</td><td></td><td></td></tr>
+<tr><td>\title{} \author{} \date{} \maketitle \tableofcontents</td><td></td><td></td></tr>
+<tr><td>Sectioning › \part … \subparagraph</td><td></td><td class="wrap">Asks for the title; adds a matching <code>\label</code>.</td></tr>
+<tr><td>Environments</td><td></td><td class="wrap">center, flushleft, flushright, quote, quotation, verse, abstract, minipage, verbatim, figure, table.</td></tr>
+<tr><td>List Environments</td><td></td><td class="wrap">itemize, enumerate, description; <code>\item</code> <kbd>⇧⌘I</kbd>.</td></tr>
+<tr><td>Boxes</td><td></td><td class="wrap"><code>\mbox</code>, <code>\fbox</code>, <code>\framebox</code>, <code>\makebox</code>, <code>\parbox</code>, <code>\raisebox</code>, minipage.</td></tr>
+<tr><td>Font › Styles</td><td><kbd>⌘B</kbd> <kbd>⌘I</kbd> <kbd>⌘E</kbd></td><td class="wrap">Bold, italic, <code>\emph</code>; also slanted, small caps, typewriter, sans serif, roman, upright, medium, underline.</td></tr>
+<tr><td>Font › Sizes</td><td></td><td class="wrap"><code>\tiny</code> … <code>\Huge</code>.</td></tr>
+<tr><td>Tabular Environment</td><td></td><td class="wrap">Table Wizard…, tabular, <code>\hline</code>, <code>\cline</code>, booktabs rules, <code>\multicolumn</code>, <code>\multirow</code>, new row.</td></tr>
+<tr><td>Horizontal Spacing</td><td></td><td class="wrap"><code>\,</code> <code>\:</code> <code>\;</code> <code>\enspace</code> <code>\quad</code> <code>\qquad</code> <code>\hspace</code> <code>\hfill</code> <code>~</code>.</td></tr>
+<tr><td>Vertical Spacing</td><td></td><td class="wrap"><code>\smallskip</code> <code>\medskip</code> <code>\bigskip</code> <code>\vspace</code> <code>\vfill</code> <code>\newline</code> <code>\newpage</code> <code>\clearpage</code>.</td></tr>
+<tr><td>International Accents</td><td></td><td class="wrap">é è ê ë ñ ā ż ă š ő ç ą å, and å Å ø Ø ß æ œ ł ¿ ¡.</td></tr>
+<tr><td>Input / Include Files</td><td></td><td class="wrap"><code>\input{file}…</code>, <code>\include{file}…</code> (choose the file), <code>\includeonly{}</code>, New Chapter File….</td></tr>
+<tr><td>Cross References</td><td><kbd>⌥⌘R</kbd> <kbd>⌥⌘C</kbd></td><td class="wrap"><code>\label</code>, <code>\ref</code> (choose label), <code>\eqref</code>, <code>\pageref</code>, <code>\cite</code> (choose entry), <code>\footnote</code>, <code>\url</code>, <code>\href</code>.</td></tr>
+<tr><td>Bibliography</td><td></td><td class="wrap"><code>\bibliographystyle</code>, <code>\bibliography</code>, <code>biblatex</code>, <code>\addbibresource</code>, <code>\printbibliography</code>.</td></tr>
+<tr><td>Insert \ref to Next / Previous Label</td><td><kbd>⌥⌘]</kbd> <kbd>⌥⌘[</kbd></td><td></td></tr>
+<tr><td>Add / Remove Comment</td><td></td><td class="wrap">Same as Edit › Toggle Comment.</td></tr>
+</table></div>
+
+<h2 id="math">Math</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Inserts</th></tr>
+<tr><td>Inline Math $…$</td><td><kbd>⌥⌘M</kbd></td><td></td></tr>
+<tr><td>Display Math \[…\]</td><td><kbd>⌥⇧⌘M</kbd></td><td></td></tr>
+<tr><td>Subscript, Superscript, \frac, \dfrac, \sqrt</td><td></td><td></td></tr>
+<tr><td>\left … \right</td><td></td><td class="wrap">( ), [ ], { }, | |, ⟨ ⟩, <code>\left.</code> … |, ‖ ‖.</td></tr>
+<tr><td>\begin{array} … \end{array}</td><td></td><td></td></tr>
+<tr><td>Math Equations</td><td><kbd>⌥⌘E</kbd></td><td class="wrap">equation (with <code>\label{eq:}</code>), equation*, align, align*, gather, multline, split, cases, subequations.</td></tr>
+<tr><td>Math Functions</td><td></td><td class="wrap"><code>\sin</code> … <code>\hom</code>; <code>\lim</code>, <code>\max</code>, <code>\sup</code> … come with a subscript.</td></tr>
+<tr><td>Math Definitions</td><td></td><td class="wrap"><code>\newtheorem</code>, <code>\DeclareMathOperator</code>, <code>\newcommand</code>; theorem, lemma, definition, proof.</td></tr>
+<tr><td>Math Font Styles</td><td></td><td class="wrap"><code>\mathrm</code> <code>\mathbf</code> <code>\boldsymbol</code> <code>\mathit</code> <code>\mathsf</code> <code>\mathtt</code> <code>\mathcal</code> <code>\mathbb</code> <code>\mathfrak</code> <code>\text</code>.</td></tr>
+<tr><td>Math Stacking Symbols</td><td></td><td class="wrap"><code>\overset</code> <code>\underset</code> <code>\stackrel</code> <code>\overline</code> <code>\underline</code> <code>\overbrace</code> <code>\underbrace</code> <code>\overrightarrow</code> <code>\overleftarrow</code> <code>\binom</code> <code>\substack</code>.</td></tr>
+<tr><td>Math Accents</td><td></td><td class="wrap"><code>\hat</code> <code>\widehat</code> <code>\check</code> <code>\tilde</code> <code>\widetilde</code> <code>\acute</code> <code>\grave</code> <code>\dot</code> <code>\ddot</code> <code>\breve</code> <code>\bar</code> <code>\vec</code>.</td></tr>
+<tr><td>Math Spaces</td><td></td><td class="wrap"><code>\,</code> <code>\:</code> <code>\;</code> <code>\!</code> <code>\quad</code> <code>\qquad</code>.</td></tr>
+<tr><td>Symbols: Greek / Operators / Relations / Arrows / Physics</td><td></td><td class="wrap">Each symbol shown beside its command.</td></tr>
+<tr><td>Matrix…</td><td></td><td class="wrap">The Matrix wizard.</td></tr>
+<tr><td>Show Symbol Panes</td><td><kbd>⌥⌘Y</kbd></td><td></td></tr>
+</table></div>
+
+<h2 id="wizards">Wizards</h2>
+<p>Figure…, Table…, List…, Matrix…, New Chapter File…, New Bibliography Entry…. See <a href="editing.html#wizards">Wizards</a>.</p>
+
+<h2 id="bibliography">Bibliography</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>\cite{} (choose entry)…</td><td><kbd>⌥⌘C</kbd></td><td></td></tr>
+<tr><td>Open Bibliography File</td><td></td><td class="wrap">Opens the book's <code>.bib</code> file (asks which one if there are several).</td></tr>
+<tr><td>New Entry…</td><td></td><td class="wrap">The bibliography-entry wizard.</td></tr>
+<tr><td>Run BibTeX / Biber</td><td></td><td></td></tr>
+</table></div>
+
+<h2 id="macros">Macros</h2>
+<p>User macros: coming in a later version.</p>
+
+<h2 id="view">View</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>Files, Structure, Symbols, PDF, Messages, Checks</td><td></td><td class="wrap">Show or hide each <a href="window.html#panes">pane</a>.</td></tr>
+<tr><td>Undock Editor</td><td><kbd>⇧⌘U</kbd></td><td class="wrap">Give the current file its own window.</td></tr>
+<tr><td>Dock Editor Back</td><td><kbd>⇧⌘J</kbd></td><td></td></tr>
+<tr><td>Dock All Editors Back</td><td></td><td></td></tr>
+<tr><td>Zoom In / Zoom Out</td><td><kbd>⌘+</kbd> <kbd>⌘−</kbd></td><td></td></tr>
+<tr><td>Full Screen</td><td><kbd>⌃⌘F</kbd></td><td></td></tr>
+</table></div>
+
+<h2 id="options">Options</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td>Settings…</td><td class="wrap">Build program, arguments, search path, editor font size. See <a href="building.html#settings">Settings</a>.</td></tr>
+<tr><td>Project Layout…</td><td class="wrap">See <a href="layouts.html">Project layouts</a>.</td></tr>
+</table></div>
+
+<h2 id="help">Help</h2>
+<p><strong>LaTeX Wikibook</strong> opens the Wikibooks LaTeX guide; <strong>Search CTAN Packages</strong> opens the CTAN package search.</p>
+
+<footer class="pager"><a class="prev" href="building.html">← Compiling and the PDF</a><a class="next" href="shortcuts.html">Keyboard shortcuts →</a></footer>
+</main>
+</div>
+</body>
+</html>

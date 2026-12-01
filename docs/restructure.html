@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restructuring a book — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html" aria-current="page">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Restructuring a book</h1>
+<p class="lead">Reorganise a book by dragging its parts, chapters and sections in a draft of its tree. MasterTex shows every step it will take before touching anything, then moves the files, shifts the headings and rewrites the paths. One command puts everything back.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#opening-the-restructure-window">Opening the Restructure window</a></li><li><a href="#what-the-tree-shows">What the tree shows</a></li><li><a href="#rearranging">Rearranging</a></li><li><a href="#what-apply-changes-does">What Apply Changes does</a></li><li><a href="#undo-and-safety">Undo and safety</a></li><li><a href="#fixing-missing-files">Fixing missing files</a></li><li><a href="#adding-figures-and-ancillary-folders">Adding Figures and Ancillary folders</a></li></ul></nav>
+
+<h2 id="opening-the-restructure-window">Opening the Restructure window</h2>
+<p>Click <strong>Restructure…</strong> at the top of the Structure pane, or choose <span class="menu">Tools › Restructure Document…</span> <kbd>⌥⌘T</kbd>. A book must be open, and a compile must not be running.</p>
+<p>The window has two halves:</p>
+<ul>
+  <li><strong>Left</strong>: a draft of the book's tree, with a box to find a part, chapter or section by name. Hover over an item to see its file and the line that includes it.</li>
+  <li><strong>Right</strong>: <strong>What Apply Changes will do</strong>, the list of every step, updated after each drag.</li>
+</ul>
+<p>A line at the top describes how the book's <a href="layouts.html">layout</a> affects where files go.</p>
+
+<h2 id="what-the-tree-shows">What the tree shows</h2>
+<div class="tablewrap"><table>
+<tr><th>Item</th><th>Meaning</th></tr>
+<tr><td><code>Chapter · Title</code></td><td class="wrap">A file included with <code>\input</code> or <code>\include</code> that starts with its own heading. It can be moved.</td></tr>
+<tr><td><code>Section · Title</code> (inside a file)</td><td class="wrap">A heading written inside a file rather than in a file of its own. It can be moved too: its text, down to the next heading of the same level, then gets a file of its own. Marked ✂ when it will be split out.</td></tr>
+<tr><td><code>📄 name</code></td><td class="wrap">An included file holding several top-level headings, or none of its own. It moves as one block.</td></tr>
+<tr><td><code>name (no headings)</code></td><td class="wrap">An included file without headings, such as a preamble or macro file.</td></tr>
+<tr><td><span style="color:#c0392b">name (file not found)</span></td><td class="wrap">An include whose file doesn't exist. See <a href="#fixing-missing-files">Fixing missing files</a>.</td></tr>
+<tr><td style="color:#888">Greyed items</td><td class="wrap">Commented out, so not compiled. They can be moved like any other and stay commented out.</td></tr>
+</table></div>
+<p>An include that shares its line with other text (it doesn't stand alone at the start of its line) can't be dragged.</p>
+
+<h2 id="rearranging">Rearranging</h2>
+<p>Drag an item to:</p>
+<ul>
+  <li><strong>reorder</strong> it among its siblings;</li>
+  <li><strong>move</strong> it to another part or chapter;</li>
+  <li><strong>promote</strong> or <strong>demote</strong> it by dropping it at a higher or lower level of the tree. A section dropped beside chapters becomes a chapter; a chapter dropped inside another chapter becomes a section. The headings inside it shift to match (<code>\section</code> → <code>\chapter</code>, <code>\subsection</code> → <code>\section</code> …).</li>
+</ul>
+<p><strong>Undo Last Drag</strong> steps back one drag; <strong>Reset</strong> returns the draft to the book as it is. Nothing changes on disk until you click <strong>Apply Changes</strong>.</p>
+<p>To give a heading its own file without moving it, right-click it › <strong>Put in Its Own File</strong> (a tick shows it is marked; choose it again to unmark it).</p>
+<p>If a step can't be carried out, it is marked ✖ in the list on the right and <strong>Apply Changes</strong> waits until you fix it or undo the drag.</p>
+
+<h2 id="what-apply-changes-does">What Apply Changes does</h2>
+<p>Depending on the drags and the layout, the steps can include:</p>
+<ul>
+  <li>moving <code>\input</code> / <code>\include</code> lines from one file to another;</li>
+  <li>moving chapter folders with everything in them: figures, papers and notes (Master layout);</li>
+  <li>giving a section file its own chapter folder, with <code>Figures/</code> and <code>Ancillary/</code>, when it is promoted (Master layout);</li>
+  <li>writing a heading that was inside a file to a new file: in its chapter's folder (Master), in <code>Chapters/</code> (Classic), or beside the old file (FreeStyle);</li>
+  <li>shifting headings up or down a level;</li>
+  <li>rewriting every affected path in every file of the book, commented lines included;</li>
+  <li>moving figures that only the moved text uses, along with it (Master layout; see the option below).</li>
+</ul>
+<p>Labels, <code>\ref</code> and <code>\cite</code> need no change and are left alone. Every item keeps its compiled or commented-out state.</p>
+
+<h3 id="options">Options</h3>
+<ul>
+  <li><strong>Move figures that only the moved text uses, along with it</strong>: on by default, available in the Master layout.</li>
+  <li><strong>Git: commit before and after</strong>: when the book is a Git repository, MasterTex commits the book just before the restructure and again after it, so the change is one clear commit you can inspect or revert. Greyed out when the book is not in Git.</li>
+</ul>
+
+<h2 id="undo-and-safety">Undo and safety</h2>
+<p>Every restructure is <strong>journaled</strong> in <code>.mastertex/restructure/</code> inside the book's folder:</p>
+<ul>
+  <li>if any step fails, everything already done is rolled back and the book is left exactly as it was;</li>
+  <li><span class="menu">Tools › Undo Last Book-Wide Change…</span> restores the book exactly as it was before the last restructure, or before the last rename, label rebase, replace-in-all-files or figure fix.</li>
+</ul>
+<div class="warn"><p>If you have edited any of the affected files since the change, Undo warns you and lists them: undoing would lose those edits.</p></div>
+<p>The journals are kept out of Git automatically (<code>.mastertex/.gitignore</code>); only <code>.mastertex/project.json</code>, the layout choice, is tracked.</p>
+
+<h2 id="fixing-missing-files">Fixing missing files</h2>
+<p>A red entry is an include whose file doesn't exist. Double-click it, or right-click › <strong>Create or Find Missing File…</strong>. The window explains which file and line include it, then offers two ways to fix it.</p>
+<h3 id="create-it">Create it</h3>
+<p>MasterTex writes the file where the book expects it, with:</p>
+<ul>
+  <li>a first heading, guessed from its neighbours (you can change it or choose “No heading”);</li>
+  <li>optionally a <code>% !TEX root</code> line, so that compiling from this file builds the whole book;</li>
+  <li>optional draft text (notes, an outline, a first paragraph), or a number of Lorem ipsum paragraphs;</li>
+  <li><code>Figures/</code> and <code>Ancillary/</code> if it is a new chapter folder in the Master layout.</li>
+</ul>
+<h3 id="find-it">Find it</h3>
+<ul>
+  <li><strong>Search the Book for …</strong> looks for a file of that name anywhere in the book's folder, nearest first, including the same name in a different case (it is then renamed to match). Files the book already uses are never offered.</li>
+  <li><strong>Browse…</strong> lets you pick the file anywhere on your Mac.</li>
+</ul>
+<p>Either way, MasterTex moves the file to where the book expects it, and any other include lines pointing at it follow. Creating or moving a file is journaled like any book-wide change.</p>
+
+<h2 id="adding-figures-and-ancillary-folders">Adding Figures and Ancillary folders</h2>
+<p><strong>Add Figures Folders</strong> and <strong>Add Ancillary Folders</strong> (bottom left of the Restructure window) create <code>Figures/</code> or <code>Ancillary/</code> in every folder of the book that doesn't have one yet: the base folder, parts, chapters and section folders. MasterTex lists the folders first. This happens immediately, not at Apply Changes; your drags are kept, and Undo Last Book-Wide Change removes the folders again.</p>
+
+<footer class="pager"><a class="prev" href="editing.html">← Editing</a><a class="next" href="book-tools.html">Book-wide tools →</a></footer>
+</main>
+</div>
+</body>
+</html>

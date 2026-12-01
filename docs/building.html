@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compiling and the PDF — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html" aria-current="page">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Compiling and the PDF</h1>
+<p class="lead">MasterTex compiles the book with <code>latexmk</code>, starting from the master file, shows errors in the Issues pane, and displays the PDF next to the source, with jumps in both directions.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#compiling">Compiling</a></li><li><a href="#bibliography-glossary-and-index">Bibliography, glossary and index</a></li><li><a href="#the-pdf-pane">The PDF pane</a></li><li><a href="#jumping-between-source-and-pdf-synctex">Jumping between source and PDF (SyncTeX)</a></li><li><a href="#settings">Settings</a></li></ul></nav>
+
+<h2 id="compiling">Compiling</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>What it runs</th></tr>
+<tr><td><span class="menu">Tools › Build &amp; View</span> <kbd>⇧⌘B</kbd></td><td class="wrap">Compile, then show the PDF when it succeeds.</td></tr>
+<tr><td><span class="menu">Tools › Compile</span> <kbd>⌘R</kbd></td><td class="wrap"><code>latexmk</code> on the master file. latexmk reruns LaTeX, BibTeX/Biber and makeindex as often as needed.</td></tr>
+<tr><td><span class="menu">Tools › Compile All (full rebuild)</span> <kbd>⇧⌘R</kbd></td><td class="wrap"><code>latexmk -g</code>: forces every step to run again, even if nothing seems to have changed.</td></tr>
+<tr><td><span class="menu">Tools › Stop Compile</span> <kbd>⌘.</kbd></td><td class="wrap">Stops the running program.</td></tr>
+</table></div>
+<p>Before running, MasterTex saves every open file. It always compiles the <strong>book</strong>, wherever the cursor is. If no project is open, it uses the current file when it has <code>\documentclass</code>, or the master named in a <code>% !TEX root = …</code> line near the top of the file.</p>
+<p>By default latexmk is run with</p>
+<pre><code>latexmk -pdf -synctex=1 -interaction=nonstopmode -file-line-error book.tex</code></pre>
+<p>Change the program and its arguments in <span class="menu">Options › Settings…</span>. Keep <code>-synctex=1</code> if you use the PDF pane's jumps.</p>
+<p>Only one program runs at a time: if something is already running, wait or press Stop.</p>
+
+<h3 id="errors-and-warnings">Errors and warnings</h3>
+<p>The <strong>Issues</strong> tab lists LaTeX errors with their file and line, and warnings, with their input line when LaTeX gives one. Double-click to go to the place. <span class="menu">Tools › View Log Markers</span> also shows errors and warnings as dots beside the line numbers in the editor. The full output is in <strong>Build Log</strong>; <span class="menu">Tools › View Log</span> opens the <code>.log</code> file.</p>
+
+<h2 id="bibliography-glossary-and-index">Bibliography, glossary and index</h2>
+<p>latexmk normally runs these for you. To run one by hand:</p>
+<ul>
+  <li><span class="menu">Tools › Bibliography</span> (or <span class="menu">Bibliography › Run BibTeX / Biber</span>) runs <strong>Biber</strong> if the book uses <code>biblatex</code> or <code>\addbibresource</code>, and <strong>BibTeX</strong> otherwise.</li>
+  <li><span class="menu">Tools › Glossary</span> runs <code>makeglossaries</code>; <span class="menu">Tools › Index</span> runs <code>makeindex</code>.</li>
+  <li><span class="menu">Tools › Commands</span> runs a single program: latexmk, one run of pdfLaTeX, XeLaTeX or LuaLaTeX, BibTeX, Biber, makeindex or makeglossaries.</li>
+</ul>
+<p><span class="menu">Tools › Clean Auxiliary Files</span> runs <code>latexmk -c</code>, which removes the <code>.aux</code>, <code>.log</code>, <code>.toc</code> and similar files but keeps the PDF. <span class="menu">Tools › Open External Terminal</span> opens Terminal in the book's folder.</p>
+
+<h2 id="the-pdf-pane">The PDF pane</h2>
+<p><span class="menu">Tools › View</span> <kbd>⇧⌘V</kbd> shows the PDF in a pane beside the editor. The pane has page navigation, zoom in and out, <strong>Fit Width</strong> and a reload button. It reloads by itself after each compile and stays on the page you were reading.</p>
+<p><span class="menu">Tools › View PDF in External Viewer</span> opens the PDF in your default PDF app instead.</p>
+<div class="note"><p>The PDF pane needs MasterTex to have been built with the Qt PDF module. Without it, View opens the PDF in the system viewer.</p></div>
+
+<h2 id="jumping-between-source-and-pdf-synctex">Jumping between source and PDF (SyncTeX)</h2>
+<ul>
+  <li><strong>PDF → source</strong>: <kbd>⌘</kbd>-click or double-click in the PDF. MasterTex opens the source file at that line.</li>
+  <li><strong>Source → PDF</strong>: <kbd>⌘</kbd>-click in the editor, or choose <span class="menu">Tools › Show Cursor Position in PDF</span> <kbd>⌥⌘P</kbd>. The PDF scrolls there and highlights the spot.</li>
+</ul>
+<p>This uses the <code>synctex</code> program from MacTeX and needs the PDF to have been compiled with <code>-synctex=1</code> (the default). If a line you just changed has no position yet, compile again.</p>
+
+<h2 id="settings">Settings</h2>
+<p><span class="menu">Options › Settings…</span></p>
+<div class="tablewrap"><table>
+<tr><th>Setting</th><th>Meaning</th></tr>
+<tr><td>Build program</td><td class="wrap">The program run by Compile, normally <code>latexmk</code>.</td></tr>
+<tr><td>Arguments</td><td class="wrap">Its arguments; default <code>-pdf -synctex=1 -interaction=nonstopmode -file-line-error</code>. Use e.g. <code>-xelatex</code> or <code>-lualatex</code> instead of <code>-pdf</code> to change engine.</td></tr>
+<tr><td>Extra search path</td><td class="wrap">Folders searched for TeX programs, separated by colons. Default: <code>/Library/TeX/texbin:/opt/homebrew/bin:/usr/local/bin</code>. Apps started from the Dock don't see your shell's <code>PATH</code>, so this is where MasterTex finds MacTeX.</td></tr>
+<tr><td>Editor font size</td><td class="wrap">The starting text size of the editor.</td></tr>
+</table></div>
+<p><span class="menu">MasterTex › Preferences…</span> <kbd>⌘,</kbd> is reserved for future settings such as line endings and encoding.</p>
+
+<footer class="pager"><a class="prev" href="book-tools.html">← Book-wide tools</a><a class="next" href="menus.html">Menu reference →</a></footer>
+</main>
+</div>
+</body>
+</html>
