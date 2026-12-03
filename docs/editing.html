@@ -32,7 +32,7 @@
 <main id="content">
 <h1>Editing</h1>
 <p class="lead">The editor has line numbers and LaTeX highlighting, plus menus, wizards and shortcuts for inserting LaTeX, finding text and moving around a long file.</p>
-<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#writing-aids">Writing aids</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#folding">Folding</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#writing-aids">Writing aids</a></li></ul></nav>
 
 <h2 id="files-and-saving">Files and saving</h2>
 <ul>
@@ -104,6 +104,23 @@
   <li><strong>Go back / go forward</strong>: <kbd>⌃−</kbd> returns to where you were before the last jump (from the Structure pane, an issue, a bookmark …); press it again to come back.</li>
   <li><strong>Bookmarks</strong>: <kbd>⌥⌘1</kbd> … <kbd>⌥⌘9</kbd> set or clear bookmark 1–9 on the current line; <kbd>⌘1</kbd> … <kbd>⌘9</kbd> go to it. <span class="menu">Edit › Toggle Bookmark › Clear All Bookmarks</span> removes them all.</li>
 </ul>
+
+<h2 id="folding">Folding</h2>
+<p>The narrow column between the line numbers and the text marks every line where a foldable block starts. A <strong>▼</strong> means the block is open: click it to fold the block away. A <strong>▶</strong> means it is folded: the first line stays visible, followed by a box such as <span class="menu">⋯ 12 lines</span>. Click the ▶ or the box to open it again.</p>
+<p>These blocks can be folded:</p>
+<ul>
+  <li><strong>Sections</strong>: <code>\part</code>, <code>\chapter</code>, <code>\section</code>, <code>\subsection</code>, <code>\subsubsection</code>, <code>\paragraph</code> and <code>\subparagraph</code>. A section runs up to the next heading of the same or a higher level, or to <code>\end{document}</code>.</li>
+  <li><strong>Every environment</strong> from <code>\begin{…}</code> to its <code>\end{…}</code>: figures, tables, equations, lists, verbatim, proofs and so on, when they span more than one line.</li>
+  <li><strong>Display math</strong> written as <code>\[ … \]</code> over several lines.</li>
+</ul>
+<p>Folding only changes what you see. The file is unchanged and still compiles the same way. A fold opens by itself when you jump into it (Go to Line, Find, a bookmark, the Structure pane, an issue, the PDF) or when you edit its first line. The arrow keys step over folded blocks without opening them.</p>
+<div class="tablewrap"><table>
+<tr><th>Shortcut</th><th>Action</th></tr>
+<tr><td><kbd>⌥⌘←</kbd></td><td class="wrap">Fold or unfold the block that starts on the cursor line, or else the innermost block around the cursor</td></tr>
+<tr><td><kbd>⇧⌥⌘←</kbd></td><td class="wrap">Fold all blocks (except <code>\begin{document}</code>)</td></tr>
+<tr><td><kbd>⇧⌥⌘→</kbd></td><td>Unfold all blocks</td></tr>
+</table></div>
+<p>These are also in <span class="menu">Edit › Folding</span>. When the same file is open in two editors, for example an undocked one, both show the same folds.</p>
 
 <h2 id="line-and-text-operations">Line and text operations</h2>
 <div class="tablewrap"><table>

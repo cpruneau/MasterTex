@@ -5,6 +5,13 @@
 #   ./deploy.sh                 # app + dmg in dist/
 #   ./deploy.sh --no-dmg        # app only
 #   QT_DIR=/path/to/Qt/6.x/macos ./deploy.sh   # use a specific Qt
+#   SIGN_ID="Some Certificate" ./deploy.sh     # sign with a specific certificate
+#
+# Signing: macOS remembers privacy permissions (Documents, Desktop, Dropbox...)
+# by the app's signing identity. With an ad hoc signature that identity changes
+# on every rebuild, so macOS keeps asking again. If a code-signing certificate
+# named "MasterTex Code Signing" is in your keychain (see the user manual,
+# building.html), it is used automatically and permissions are remembered.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,9 +43,20 @@ cmake --install build-release --prefix dist
 APP="dist/MasterTex.app"
 
 # Bundling rewrites library paths, which breaks code signatures; Apple Silicon
-# refuses to run unsigned code, so re-sign the whole bundle ad hoc.
-echo "==> Signing (ad hoc)"
-codesign --force --deep --sign - "$APP"
+# refuses to run unsigned code, so re-sign the whole bundle.
+if [[ -z "${SIGN_ID:-}" ]]; then
+    if security find-identity -v -p codesigning 2>/dev/null | grep -q '"MasterTex Code Signing"'; then
+        SIGN_ID="MasterTex Code Signing"
+    else
+        SIGN_ID="-"
+    fi
+fi
+if [[ "$SIGN_ID" == "-" ]]; then
+    echo "==> Signing (ad hoc: macOS will ask for folder permissions again after each rebuild)"
+else
+    echo "==> Signing with \"$SIGN_ID\""
+fi
+codesign --force --deep --sign "$SIGN_ID" "$APP"
 codesign --verify --deep --strict "$APP" && echo "    signature OK"
 
 # ---- check nothing still points at the Qt install ----------------------------

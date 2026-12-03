@@ -50,6 +50,15 @@ public:
     // Build markers in the gutter: line -> 0 error, 1 warning
     void setLogMarkers(const QHash<int, int> &markers);
 
+    // Folding: sections (\part … \subparagraph), every \begin…\end
+    // environment and multi-line \[ … \] can be folded from the fold column
+    // in the gutter. Fold state belongs to the document, so all editors
+    // showing the same file see the same folds.
+    void toggleFold();     // the region starting on, or else enclosing, the cursor line
+    void foldAll();        // every region except \begin{document}
+    void unfoldAll();
+    void gutterPressed(QMouseEvent *e);
+
     int lineNumberAreaWidth() const;
 signals:
     // Cmd-click (Ctrl-click elsewhere): show this spot in the PDF.
@@ -63,12 +72,19 @@ protected:
     void focusInEvent(QFocusEvent *e) override;
     void keyPressEvent(QKeyEvent *e) override;
     void mousePressEvent(QMouseEvent *e) override;
+    void paintEvent(QPaintEvent *e) override;
 
 private:
     void updateLineNumberAreaWidth();
     void updateLineNumberArea(const QRect &rect, int dy);
     void refreshExtraSelections();
     QTextCursor selectWholeLines() const;
+    void handleKey(QKeyEvent *e);
+    void skipHiddenLines(int oldPos);
+    int foldColumnWidth() const;
+
+    bool m_inKey = false;                        // cursor moves by keys skip folds instead of opening them
+    QVector<QPair<QRectF, int>> m_foldBoxes;     // "⋯" boxes after folded lines -> block number
 
     QWidget *m_lineNumbers;
     QList<QTextEdit::ExtraSelection> m_matches;

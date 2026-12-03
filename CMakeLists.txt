@@ -62,6 +62,15 @@ endif()
 
 target_link_libraries(MasterTex PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
+if(APPLE)
+    # When installed into dist/, the app must find the Qt frameworks that
+    # macdeployqt copies into MasterTex.app/Contents/Frameworks. Without this
+    # rpath the installed executable has none, macdeployqt reports
+    # "Cannot resolve rpath @rpath/QtCore..." and the app fails to launch.
+    set_target_properties(MasterTex PROPERTIES
+        INSTALL_RPATH "@executable_path/../Frameworks")
+endif()
+
 # Built-in PDF pane with SyncTeX. Needs the "Qt PDF" module (Qt Maintenance Tool:
 # Qt 6.x > Additional Libraries > Qt PDF). Without it, PDFs open in the system viewer.
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS Pdf)
