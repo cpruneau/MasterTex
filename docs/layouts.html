@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project layouts — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html" aria-current="page">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Project layouts</h1>
+<p class="lead">A layout tells MasterTex how your book keeps its files: where chapters, figures and reference material live. It decides where files go when you restructure, create a missing file or fix figure files.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#the-three-layouts">The three layouts</a></li><li><a href="#choosing-and-changing-the-layout">Choosing and changing the layout</a></li><li><a href="#detection">Detection</a></li></ul></nav>
+
+<h2 id="the-three-layouts">The three layouts</h2>
+<h3 id="classic-for-small-projects">Classic: for small projects</h3>
+<p>All figures in <code>Figures/</code> and all papers and other material in <code>Papers/</code>, in the base folder; chapter files in <code>Chapters/</code>.</p>
+<div class="tree">MyBook/
+├── book.tex
+├── Chapters/
+│   ├── Chapter1.tex
+│   └── Chapter2.tex
+├── Figures/
+└── Papers/</div>
+<p>When restructuring, files stay where they are; a new chapter file goes into <code>Chapters/</code>.</p>
+
+<h3 id="master-for-large-projects">Master: for large projects</h3>
+<p>Every part and chapter is a folder with its own <code>main.tex</code>, a <code>Figures/</code> folder and an <code>Ancillary/</code> folder for reference papers, notes and the like. Sections are <code>.tex</code> files inside their chapter's folder.</p>
+<div class="tree">MyBook/
+├── book.tex
+└── Chapters/
+    ├── Chapter1/
+    │   ├── main.tex
+    │   ├── Introduction.tex
+    │   ├── Figures/
+    │   └── Ancillary/
+    └── Chapter2/
+        ├── main.tex
+        ├── Figures/
+        └── Ancillary/</div>
+<p>Restructuring moves each chapter folder with everything in it. A section taken out of a file becomes a <code>.tex</code> file in its chapter's folder, and a section promoted to a chapter gets a folder of its own with <code>Figures/</code> and <code>Ancillary/</code>. Figures used only by moved text can travel with it.</p>
+
+<h3 id="freestyle">FreeStyle</h3>
+<p>You arrange the files yourself. MasterTex never moves files or folders, so restructuring and figure fixes only edit text. A section taken out of a file is written to a new file beside the old one.</p>
+
+<h2 id="choosing-and-changing-the-layout">Choosing and changing the layout</h2>
+<ul>
+  <li>For a new book, choose it in <span class="menu">File › New Project…</span>.</li>
+  <li>For an open book, use <span class="menu">Options › Project Layout…</span>, or click <strong>Layout: …</strong> in the status bar.</li>
+</ul>
+<p>The choice is stored in <code>.mastertex/project.json</code> inside the book's folder, so it travels with the book (and with Git).</p>
+<div class="note"><p>Changing the layout moves nothing by itself. It changes where MasterTex puts files the <em>next</em> time it restructures, creates or fixes something. To give an existing book the folders the Master layout expects, use <strong>Add Figures Folders</strong> and <strong>Add Ancillary Folders</strong> in the <a href="restructure.html#adding-figures-and-ancillary-folders">Restructure window</a>.</p></div>
+
+<h2 id="detection">Detection</h2>
+<p>A book with no stored layout gets one detected when it is opened:</p>
+<ul>
+  <li>folders holding a chapter <code>main.tex</code> → <strong>Master</strong>;</li>
+  <li>otherwise, a <code>Figures/</code> folder in the base folder → <strong>Classic</strong>;</li>
+  <li>otherwise → <strong>FreeStyle</strong>.</li>
+</ul>
+<p>The status bar then shows <strong>Layout: … (detected)</strong> until you confirm a choice.</p>
+
+<footer class="pager"><a class="prev" href="getting-started.html">← Getting started</a><a class="next" href="window.html">The main window →</a></footer>
+</main>
+</div>
+</body>
+</html>

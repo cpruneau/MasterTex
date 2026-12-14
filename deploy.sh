@@ -27,13 +27,33 @@ fi
 echo "==> Using Qt at $QT_DIR"
 
 # ---- build -----------------------------------------------------------------
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DIR"
-cmake --build build-release -j"$(sysctl -n hw.ncpu)"
+
+/Applications/CMake.app/Contents/bin/cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_DIR"
+/Applications/CMake.app/Contents/bin/cmake --build build-release -j"$(sysctl -n hw.ncpu)"
 
 # ---- bundle Qt into the app ------------------------------------------------
+# Start from the build-tree app: unlike an installed copy it still carries an
+# rpath to $QT_DIR/lib, so macdeployqt can resolve every @rpath/Qt*.framework.
 rm -rf dist
-cmake --install build-release --prefix dist
+mkdir -p dist
+cp -R build-release/MasterTex.app dist/
 APP="dist/MasterTex.app"
+
+MACDEPLOYQT="$QT_DIR/bin/macdeployqt"
+[[ -x "$MACDEPLOYQT" ]] || { echo "macdeployqt not found at $MACDEPLOYQT" >&2; exit 1; }
+echo "==> Bundling Qt with macdeployqt"
+"$MACDEPLOYQT" "$APP" -libpath="$QT_DIR/lib" -verbose=1
+
+# Drop the build-time rpath to the Qt install so the app only ever loads the
+# frameworks inside the bundle (macdeployqt adds @executable_path/../Frameworks).
+EXE="$APP/Contents/MacOS/MasterTex"
+for rp in $(otool -l "$EXE" | awk '/cmd LC_RPATH/{getline; getline; print $2}'); do
+    if [[ "$rp" != @* ]]; then
+        echo "    removing rpath $rp"
+        install_name_tool -delete_rpath "$rp" "$EXE"
+    fi
+done
+otool -l "$EXE" | awk '/cmd LC_RPATH/{getline; getline; print "    rpath: " $2}'
 
 # Bundling rewrites library paths, which breaks code signatures; Apple Silicon
 # refuses to run unsigned code, so re-sign the whole bundle ad hoc.

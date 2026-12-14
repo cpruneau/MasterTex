@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The main window — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html" aria-current="page">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>The main window</h1>
+<p class="lead">The editor tabs sit in the middle, with panes around them that you can show, hide, move and stack. Every pane can be turned on or off from the <span class="menu">View</span> menu.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#panes">Panes</a></li><li><a href="#messages-issues-build-log-repetitions">Messages: Issues, Build Log, Repetitions</a></li><li><a href="#toolbars">Toolbars</a></li><li><a href="#status-bar">Status bar</a></li><li><a href="#several-windows">Several windows</a></li><li><a href="#undocking-an-editor">Undocking an editor</a></li><li><a href="#zoom-and-full-screen">Zoom and full screen</a></li></ul></nav>
+
+<h2 id="panes">Panes</h2>
+<div class="tablewrap"><table>
+<tr><th>Pane</th><th>Where</th><th>What it holds</th></tr>
+<tr><td>Files</td><td>left, top</td><td class="wrap">The book's folder on disk. See <a href="structure.html#the-files-browser">Files browser</a>.</td></tr>
+<tr><td>Structure</td><td>left</td><td class="wrap">The book as MasterTex understands it, in three tabs: Outline, Files and References. See <a href="structure.html">Structure and Files browsers</a>.</td></tr>
+<tr><td>PDF</td><td>right (hidden until used)</td><td class="wrap">The compiled PDF with SyncTeX. See <a href="building.html#the-pdf-pane">The PDF pane</a>.</td></tr>
+<tr><td>Messages</td><td>bottom</td><td class="wrap">Three tabs: Issues, Build Log and Repetitions.</td></tr>
+<tr><td>Checks</td><td>bottom, behind Messages</td><td class="wrap">Results of the equation, table, figure and figure-file checks, and the review list from Rebase Labels. See <a href="book-tools.html#the-checks-pane">The Checks pane</a>.</td></tr>
+<tr><td>Symbols</td><td>hidden until used</td><td class="wrap">Clickable symbols in five groups: Greek, Operators, Relations, Arrows and Physics. Show it with <span class="menu">Math › Show Symbol Panes</span> <kbd>⌥⌘Y</kbd>.</td></tr>
+</table></div>
+<p>Drag a pane by its title bar to move it, onto another pane to stack them as tabs, or out of the window to float it.</p>
+
+<h2 id="messages-issues-build-log-repetitions">Messages: Issues, Build Log, Repetitions</h2>
+<h3 id="issues">Issues</h3>
+<p>Kept up to date as you type, without compiling: missing included files and images, duplicate labels, undefined references, citations missing from the bibliography and unused labels. After a compile it also lists the errors and warnings LaTeX reported. The tab title counts them, e.g. <strong>Issues (2 errors, 5 warnings)</strong>. Double-click an issue to jump to its place.</p>
+<h3 id="build-log">Build Log</h3>
+<p>The full output of the last compile or tool run, starting with the command that was run. <span class="menu">Tools › View Log</span> opens the LaTeX <code>.log</code> file itself; <span class="menu">Tools › Clear Log</span> empties this tab.</p>
+<h3 id="repetitions">Repetitions</h3>
+<p>Filled by <span class="menu">Tools › Find Repetitions</span>: words of five letters or more that occur twice within 12 words in the current file (LaTeX commands and comments are ignored). Double-click a line to go there.</p>
+
+<h2 id="toolbars">Toolbars</h2>
+<p><strong>Main</strong>: New File, Open File, Open Project, Save, Save As, Close File, then Compile, Compile All, Stop Compile and View PDF.</p>
+<p><strong>LaTeX</strong>: quick buttons for <code>\section</code> (§), bold (B), italic (I), <code>\emph</code>, itemize (• list), enumerate (1. list), inline math ($x$), equation (eq), the Figure and Table wizards, <code>\label</code>, <code>\ref</code> and <code>\cite</code>.</p>
+
+<h2 id="status-bar">Status bar</h2>
+<ul>
+  <li><strong>Line, Col</strong>: the cursor position.</li>
+  <li><strong>Layout: …</strong>: the book's <a href="layouts.html">project layout</a>, with “(detected)” if it hasn't been confirmed. Click it to change it.</li>
+  <li>Short messages appear on the left, such as “Compiling…”, “Saved book.tex” or hints when a command can't run.</li>
+</ul>
+
+<h2 id="several-windows">Several windows</h2>
+<p>Open as many windows as you like with <span class="menu">File › New Window</span> <kbd>⇧⌘N</kbd>, or send the current tab to one with <span class="menu">File › Move Tab to New Window</span>. Right-click an item in the Structure or Files browser › <strong>Open in New Window</strong> to open it there directly.</p>
+<p>All windows showing the same file share <strong>one document</strong>: edits, undo history and the unsaved marker stay in sync everywhere.</p>
+
+<h2 id="undocking-an-editor">Undocking an editor</h2>
+<p>An editor tab can become a window of its own, for example to keep a chapter open beside another:</p>
+<ul>
+  <li>double-click its tab, right-click the tab › <strong>Undock into Its Own Window</strong>, or choose <span class="menu">View › Undock Editor</span> <kbd>⇧⌘U</kbd>;</li>
+  <li>drag the undocked editor onto an edge of the main window to place it side by side with the tabs;</li>
+  <li>close its window, or choose <span class="menu">View › Dock Editor Back</span> <kbd>⇧⌘J</kbd>, to return it to the tabs. <span class="menu">View › Dock All Editors Back</span> returns them all.</li>
+</ul>
+<p>Menus, shortcuts and the find bar act on whichever editor you are typing in.</p>
+<p>The tab's right-click menu also has <strong>Move to New MasterTex Window</strong> and <strong>Close</strong>.</p>
+
+<h2 id="zoom-and-full-screen">Zoom and full screen</h2>
+<p><span class="menu">View › Zoom In</span> <kbd>⌘+</kbd> and <span class="menu">Zoom Out</span> <kbd>⌘−</kbd> change the editor's text size; the starting size is set in <span class="menu">Options › Settings…</span>. <span class="menu">View › Full Screen</span> <kbd>⌃⌘F</kbd> toggles full screen.</p>
+
+<footer class="pager"><a class="prev" href="layouts.html">← Project layouts</a><a class="next" href="structure.html">Structure and Files browsers →</a></footer>
+</main>
+</div>
+</body>
+</html>
