@@ -268,6 +268,10 @@ void MainWindow::createEditMenu()
     toggleBm->addAction(act(tr("Clear All Bookmarks"), QKeySequence(), ed([](CodeEditor *e) { e->clearBookmarks(); })));
     edit->addSeparator();
     edit->addAction(act(tr("Toggle Comment"), QKeySequence("Ctrl+/"), ed([](CodeEditor *e) { e->toggleComment(); })));
+    QMenu *folding = edit->addMenu(tr("Folding"));
+    folding->addAction(act(tr("Toggle Fold"), QKeySequence("Ctrl+Alt+Left"), ed([](CodeEditor *e) { e->toggleFold(); })));
+    folding->addAction(act(tr("Fold All"), QKeySequence("Ctrl+Alt+Shift+Left"), ed([](CodeEditor *e) { e->foldAll(); })));
+    folding->addAction(act(tr("Unfold All"), QKeySequence("Ctrl+Alt+Shift+Right"), ed([](CodeEditor *e) { e->unfoldAll(); })));
     edit->addAction(act(tr("Insert Unicode Character…"), QKeySequence(), [this]() { insert(Dialogs::unicodeCharacter(this)); }));
     // macOS adds AutoFill, Start Dictation… and Emoji & Symbols to this menu itself.
 }

@@ -136,6 +136,7 @@ private:
     QTreeView *m_fileView = nullptr;
     QFileSystemModel *m_fsModel = nullptr;
     QTreeWidget *m_issues = nullptr;
+    int m_issueFilter = 0;   // IssueFilter in MainWindow.cpp: which severities the Issues pane shows
     QPlainTextEdit *m_log = nullptr;
     QDockWidget *m_messagesDock = nullptr;
     QTabWidget *m_messageTabs = nullptr;

@@ -18,6 +18,8 @@
 #endif
 
 #include <QAction>
+#include <QButtonGroup>
+#include <QRadioButton>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
@@ -55,6 +57,24 @@
 #include <algorithm>
 
 enum { FileRole = Qt::UserRole + 1, LineRole };
+
+// Issue categories (BuildIssue::severity and the Issues pane): 0 error,
+// 1 warning, 2 info, 3 bad box (overfull/underfull \hbox or \vbox).
+enum { SevError = 0, SevWarning = 1, SevInfo = 2, SevBadBox = 3 };
+
+// Filters offered by the radio buttons above the Issues list.
+enum IssueFilter { ShowAll = 0, ShowErrors, ShowErrorsWarnings, ShowWarnings, ShowBadBoxes };
+
+static bool issueVisible(int filter, int sev)
+{
+    switch (filter) {
+    case ShowErrors:         return sev == SevError;
+    case ShowErrorsWarnings: return sev == SevError || sev == SevWarning;
+    case ShowWarnings:       return sev == SevWarning;
+    case ShowBadBoxes:       return sev == SevBadBox;
+    default:                 return true;
+    }
+}
 
 static const QSet<QString> &textExtensions()
 {
@@ -338,7 +358,40 @@ void MainWindow::createDocks()
 
     m_messageTabs = new QTabWidget;
     m_messageTabs->setDocumentMode(true);
-    m_messageTabs->addTab(m_issues, tr("Issues"));
+    // Issues tab: a row of radio buttons choosing what to show, above the list
+    auto *issuesPane = new QWidget;
+    auto *issuesLayout = new QVBoxLayout(issuesPane);
+    issuesLayout->setContentsMargins(0, 0, 0, 0);
+    issuesLayout->setSpacing(2);
+    auto *filterRow = new QHBoxLayout;
+    filterRow->setContentsMargins(6, 4, 6, 0);
+    auto *filterGroup = new QButtonGroup(issuesPane);
+    const QList<QPair<int, QString>> filters = {
+        {ShowAll, tr("All")},
+        {ShowErrors, tr("Errors only")},
+        {ShowErrorsWarnings, tr("Errors and warnings")},
+        {ShowWarnings, tr("Warnings only")},
+        {ShowBadBoxes, tr("Bad boxes")}};
+    m_issueFilter = QSettings().value("issues/filter", int(ShowAll)).toInt();
+    for (const auto &f : filters) {
+        auto *rb = new QRadioButton(f.second);
+        filterGroup->addButton(rb, f.first);
+        filterRow->addWidget(rb);
+        if (f.first == m_issueFilter) rb->setChecked(true);
+    }
+    if (!filterGroup->checkedButton()) {
+        m_issueFilter = ShowAll;
+        filterGroup->button(ShowAll)->setChecked(true);
+    }
+    filterRow->addStretch();
+    connect(filterGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        m_issueFilter = id;
+        QSettings().setValue("issues/filter", id);
+        updateIssues();
+    });
+    issuesLayout->addLayout(filterRow);
+    issuesLayout->addWidget(m_issues);
+    m_messageTabs->addTab(issuesPane, tr("Issues"));
     m_messageTabs->addTab(m_log, tr("Build Log"));
     m_repetitions = new QTreeWidget;
     m_repetitions->setColumnCount(2);
@@ -660,20 +713,26 @@ void MainWindow::updateIssues()
     QStyle *st = style();
     const QIcon icons[] = {st->standardIcon(QStyle::SP_MessageBoxCritical),
                            st->standardIcon(QStyle::SP_MessageBoxWarning),
-                           st->standardIcon(QStyle::SP_MessageBoxInformation)};
+                           st->standardIcon(QStyle::SP_MessageBoxInformation),
+                           st->standardIcon(QStyle::SP_FileDialogDetailedView)};
     const QString root = m_project ? m_project->rootDir() : QString();
+    int shown = 0;
     auto add = [&](int sev, const QString &msg, const QString &file, int line, const QString &prefix) {
+        if (!issueVisible(m_issueFilter, sev)) return;
+        ++shown;
         auto *it = new QTreeWidgetItem(QStringList{prefix + msg,
             file.isEmpty() ? QString() : QString("%1:%2").arg(QDir(root).relativeFilePath(file)).arg(line)});
-        it->setIcon(0, icons[qBound(0, sev, 2)]);
+        it->setIcon(0, icons[qBound(0, sev, 3)]);
         it->setData(0, FileRole, file);
         it->setData(0, LineRole, line);
         m_issues->addTopLevelItem(it);
     };
-    int errors = 0, warnings = 0;
+    int errors = 0, warnings = 0, badBoxes = 0;
     for (const BuildIssue &b : m_buildIssues) {
         add(b.severity, b.message, b.file, b.line, tr("[build] "));
-        (b.severity == 0 ? errors : warnings)++;
+        if (b.severity == SevError) ++errors;
+        else if (b.severity == SevWarning) ++warnings;
+        else if (b.severity == SevBadBox) ++badBoxes;
     }
     if (m_project)
         for (const Issue &i : m_project->data().issues) {
@@ -681,7 +740,11 @@ void MainWindow::updateIssues()
             if (i.severity == Severity::Error) ++errors;
             else if (i.severity == Severity::Warning) ++warnings;
         }
-    m_messageTabs->setTabText(0, tr("Issues (%1 errors, %2 warnings)").arg(errors).arg(warnings));
+    QString tab = tr("Issues (%1 errors, %2 warnings").arg(errors).arg(warnings);
+    if (badBoxes) tab += tr(", %1 bad boxes").arg(badBoxes);
+    tab += ')';
+    if (m_issueFilter != ShowAll) tab += tr(" — showing %1").arg(shown);
+    m_messageTabs->setTabText(0, tab);
 }
 
 // ---------------------------------------------------------------------------
@@ -964,6 +1027,7 @@ void MainWindow::parseBuildLog()
     QSet<QString> seen;
     static const QRegularExpression fileLineError(R"(^(.+?\.(?:tex|sty|cls|bib|ltx)):(\d+): (.+)$)");
     static const QRegularExpression latexWarning(R"((?:LaTeX|Package \w+) Warning: (.+?)(?: on input line (\d+))?\.?$)");
+    static const QRegularExpression badBox(R"(^(?:Over|Under)full \\[hv]box .*$)");
     const QStringList lines = m_buildOutput.split('\n');
     for (const QString &raw : lines) {
         const QString line = raw.trimmed();
@@ -985,6 +1049,15 @@ void MainWindow::parseBuildLog()
             seen.insert(key);
             // LaTeX does not say which file the line belongs to; leave the file empty.
             m_buildIssues.push_back({1, w.captured(1) + (w.captured(2).isEmpty() ? QString() : tr(" (input line %1)").arg(w.captured(2))), QString(), 0});
+            continue;
+        }
+        auto b = badBox.match(line);
+        if (b.hasMatch()) {
+            if (seen.contains(line)) continue;
+            seen.insert(line);
+            // e.g. "Overfull \hbox (12.3pt too wide) in paragraph at lines 40--42";
+            // as with warnings, the log does not say which file the lines are in.
+            m_buildIssues.push_back({SevBadBox, line, QString(), 0});
         }
     }
     updateIssues();

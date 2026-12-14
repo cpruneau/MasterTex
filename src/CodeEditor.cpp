@@ -6,9 +6,13 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSet>
+#include <QPointer>
 #include <QSettings>
 #include <QTextBlock>
+#include <QTextLayout>
+#include <QTimer>
 #include <algorithm>
+#include <climits>
 
 namespace {
 
@@ -21,6 +25,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *ev) override { m_editor->paintLineNumbers(ev); }
+    void mousePressEvent(QMouseEvent *ev) override { m_editor->gutterPressed(ev); }
 
 private:
     CodeEditor *m_editor;
@@ -69,6 +74,247 @@ QString rangeText(QTextDocument *doc, int a, int b)
     return c.selectedText().replace(QChar::ParagraphSeparator, '\n');
 }
 
+
+// ---------------------------------------------------------------------------
+// Folding
+//
+// A fold region runs from a start line to an end line (block numbers). The
+// start line stays visible; the lines after it, up to and including the end
+// line, are hidden when the region is folded. Regions:
+//   - \part, \chapter, \section … \subparagraph: up to the line before the
+//     next heading of the same or a higher level (or \end{document}, or the
+//     end of the file), without trailing blank lines;
+//   - \begin{X} … \end{X}, any environment;
+//   - \[ … \] spread over several lines.
+// Inside verbatim-like environments nothing else is looked at.
+
+const QSet<QString> &verbatimEnvs()
+{
+    static const QSet<QString> s = {"verbatim", "verbatim*", "Verbatim", "Verbatim*", "BVerbatim",
+                                    "lstlisting", "minted", "comment", "alltt", "filecontents",
+                                    "filecontents*"};
+    return s;
+}
+
+QString stripComment(const QString &line)
+{
+    for (int k = 0; k < line.size(); ++k) {
+        if (line[k] != '%') continue;
+        int bs = 0;
+        for (int j = k - 1; j >= 0 && line[j] == '\\'; --j) ++bs;
+        if (bs % 2 == 0) return line.left(k);
+    }
+    return line;
+}
+
+struct FoldInfo {
+    QHash<int, int> regions;   // start block -> end block (the largest region starting there)
+    int documentStart = -1;    // line of \begin{document}
+};
+
+FoldInfo computeFolds(const QStringList &lines)
+{
+    static const QRegularExpression heading(
+        R"(^\s*\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*[\[{])");
+    static const QStringList levels = {"part", "chapter", "section", "subsection", "subsubsection",
+                                       "paragraph", "subparagraph"};
+    static const QRegularExpression token(R"(\\(begin|end)\s*\{([^}]*)\}|(?<!\\)\\([\[\]]))");
+
+    FoldInfo info;
+    const int n = lines.size();
+    auto add = [&](int s, int e) {
+        if (e > s) info.regions[s] = qMax(info.regions.value(s, -1), e);
+    };
+    auto blank = [&](int i) { return lines[i].trimmed().isEmpty(); };
+    struct Open { QString name; int line; };
+    QVector<Open> envs;
+    QVector<Open> heads;   // name = level as text
+    auto closeHeads = [&](int level, int line) {
+        while (!heads.isEmpty() && heads.last().name.toInt() >= level) {
+            const Open h = heads.takeLast();
+            int end = line - 1;
+            while (end > h.line && blank(end)) --end;
+            add(h.line, end);
+        }
+    };
+    QString verb;
+    int verbStart = 0;
+
+    for (int i = 0; i < n; ++i) {
+        const QString &raw = lines[i];
+        if (!verb.isEmpty()) {
+            if (raw.contains("\\end{" + verb + "}")) { add(verbStart, i); verb.clear(); }
+            continue;
+        }
+        const QString s = stripComment(raw);
+        auto hm = heading.match(s);
+        if (hm.hasMatch()) {
+            const int level = levels.indexOf(hm.captured(1));
+            closeHeads(level, i);
+            heads.push_back({QString::number(level), i});
+        }
+        auto it = token.globalMatch(s);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            QString name;
+            bool begin;
+            if (!m.captured(3).isEmpty()) {
+                name = "\\[";
+                begin = m.captured(3) == "[";
+            } else {
+                name = m.captured(2).trimmed();
+                begin = m.captured(1) == "begin";
+            }
+            if (begin) {
+                if (name == "document") info.documentStart = i;
+                if (verbatimEnvs().contains(name)) {
+                    if (!s.mid(m.capturedEnd()).contains("\\end{" + name + "}")) { verb = name; verbStart = i; }
+                    break;   // the rest of the line is verbatim text
+                }
+                envs.push_back({name, i});
+            } else {
+                if (name == "document") closeHeads(-1, i);
+                for (int k = envs.size() - 1; k >= 0; --k) {
+                    if (envs[k].name != name) continue;
+                    add(envs[k].line, i);
+                    envs.resize(k);
+                    break;
+                }
+            }
+        }
+    }
+    closeHeads(-1, n);
+    return info;
+}
+
+// Fold state of one document, shared by every editor that shows it.
+class FoldState : public QObject {
+public:
+    static FoldState *of(QTextDocument *doc)
+    {
+        if (auto *o = doc->property("mtFoldState").value<QObject *>()) return static_cast<FoldState *>(o);
+        return new FoldState(doc);
+    }
+
+    QTextDocument *doc;
+    FoldInfo info;
+    QList<QTextCursor> folded;           // at the start of each folded start line; moves with the text
+    QList<QPointer<QWidget>> views;      // gutters and viewports to repaint
+    QList<QPointer<CodeEditor>> editors;
+    QTimer timer;
+
+    void ensureFresh()
+    {
+        if (timer.isActive()) { timer.stop(); recompute(); }
+    }
+    bool isFolded(int start) const
+    {
+        for (const QTextCursor &c : folded) if (c.blockNumber() == start) return true;
+        return false;
+    }
+    void setFolded(int start, bool on)
+    {
+        for (int k = folded.size() - 1; k >= 0; --k)
+            if (folded[k].blockNumber() == start) folded.removeAt(k);
+        if (on && info.regions.contains(start)) folded.append(QTextCursor(doc->findBlockByNumber(start)));
+        apply();
+    }
+    // Unfolds every folded region that hides this block.
+    bool unfoldContaining(int block)
+    {
+        bool any = false;
+        for (int k = folded.size() - 1; k >= 0; --k) {
+            const int s = folded[k].blockNumber();
+            if (s < block && block <= info.regions.value(s, -1)) { folded.removeAt(k); any = true; }
+        }
+        if (any) apply();
+        return any;
+    }
+    void recompute()
+    {
+        QStringList lines;
+        lines.reserve(doc->blockCount());
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) lines << b.text();
+        info = computeFolds(lines);
+        apply(true);
+    }
+    // keepCursorsVisible: after an edit, a fold that would now hide an
+    // editor's cursor (a region grew because a heading or \end was edited
+    // away) is opened instead.
+    void apply(bool keepCursorsVisible = false)
+    {
+        QList<int> cursors;
+        if (keepCursorsVisible)
+            for (const QPointer<CodeEditor> &e : editors) if (e) cursors << e->textCursor().blockNumber();
+        // Drop folds whose region is gone, duplicates, and those hiding a cursor.
+        QSet<int> starts;
+        for (int k = folded.size() - 1; k >= 0; --k) {
+            const int s = folded[k].blockNumber();
+            bool hidesCursor = false;
+            for (int cur : cursors) if (s < cur && cur <= info.regions.value(s, -1)) hidesCursor = true;
+            if (!info.regions.contains(s) || starts.contains(s) || hidesCursor) folded.removeAt(k);
+            else starts.insert(s);
+        }
+        QVector<bool> hide(doc->blockCount(), false);
+        for (int s : starts)
+            for (int k = s + 1; k <= info.regions.value(s) && k < hide.size(); ++k) hide[k] = true;
+        int from = -1, to = -1;
+        int i = 0;
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next(), ++i) {
+            const bool visible = i >= hide.size() || !hide[i];
+            if (b.isVisible() == visible) continue;
+            b.setVisible(visible);
+            b.setLineCount(visible ? 1 : 0);
+            if (from < 0) from = b.position();
+            to = b.position() + b.length();
+        }
+        if (from >= 0) doc->markContentsDirty(from, to - from);
+        for (const QPointer<QWidget> &w : views) if (w) w->update();
+    }
+
+private:
+    explicit FoldState(QTextDocument *d) : QObject(d), doc(d)
+    {
+        doc->setProperty("mtFoldState", QVariant::fromValue<QObject *>(this));
+        timer.setSingleShot(true);
+        timer.setInterval(300);
+        connect(&timer, &QTimer::timeout, this, [this]() { recompute(); });
+        connect(doc, &QTextDocument::contentsChange, this, [this](int pos, int removed, int added) {
+            onEdit(pos, removed, added);
+            timer.start();
+        });
+        recompute();
+    }
+
+    // Editing a folded line, or hidden text (Replace All, undo …), opens the fold.
+    void onEdit(int pos, int removed, int added)
+    {
+        if (folded.isEmpty()) return;
+        QTextBlock first = doc->findBlock(pos);
+        const QTextBlock last = doc->findBlock(pos + added);
+        if (!first.isValid()) return;
+        if (pos == first.position() && first.previous().isValid()) {
+            const QTextBlock prev = first.previous();
+            if (removed > 0 || isFolded(prev.blockNumber())) first = prev;
+        }
+        // info.regions is from before this edit: allow for the lines it added.
+        const int slack = qMax(0, last.blockNumber() - first.blockNumber());
+        bool any = false;
+        for (QTextBlock b = first; b.isValid(); b = b.next()) {
+            const int n = b.blockNumber();
+            for (int k = folded.size() - 1; k >= 0; --k) {
+                const int s = folded[k].blockNumber();
+                if (s == n || (!b.isVisible() && s < n && n <= info.regions.value(s, -1) + slack)) {
+                    folded.removeAt(k);
+                    any = true;
+                }
+            }
+            if (b == last) break;
+        }
+        if (any) QTimer::singleShot(0, this, [this]() { apply(true); });
+    }
+};
+
 } // namespace
 
 CodeEditor::CodeEditor(QTextDocument *doc, QWidget *parent) : QPlainTextEdit(parent)
@@ -86,6 +332,21 @@ CodeEditor::CodeEditor(QTextDocument *doc, QWidget *parent) : QPlainTextEdit(par
     connect(this, &QPlainTextEdit::blockCountChanged, this, &CodeEditor::updateLineNumberAreaWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &CodeEditor::updateLineNumberArea);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &CodeEditor::refreshExtraSelections);
+    // The cursor sent into a folded region (Go to Line, Find, a bookmark, the
+    // Structure pane, the PDF …) opens the fold.
+    connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
+        if (m_inKey) return;
+        const QTextBlock b = textCursor().block();
+        if (b.isVisible()) return;
+        FoldState *fs = FoldState::of(document());
+        fs->ensureFresh();
+        if (fs->unfoldContaining(b.blockNumber())) ensureCursorVisible();
+    });
+    {
+        FoldState *fs = FoldState::of(doc);
+        fs->views << m_lineNumbers << viewport();
+        fs->editors << this;
+    }
     updateLineNumberAreaWidth();
     refreshExtraSelections();
 }
@@ -112,7 +373,13 @@ int CodeEditor::lineNumberAreaWidth() const
     int digits = 1;
     int max = qMax(1, blockCount());
     while (max >= 10) { max /= 10; ++digits; }
-    return kGutterMarks + 8 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * qMax(3, digits);
+    return kGutterMarks + 8 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * qMax(3, digits)
+           + foldColumnWidth();
+}
+
+int CodeEditor::foldColumnWidth() const
+{
+    return qMax(12, fontMetrics().height() * 4 / 5);
 }
 
 void CodeEditor::updateLineNumberAreaWidth()
@@ -148,6 +415,39 @@ void CodeEditor::focusInEvent(QFocusEvent *e)
 
 void CodeEditor::keyPressEvent(QKeyEvent *e)
 {
+    const int oldPos = textCursor().position();
+    m_inKey = true;
+    handleKey(e);
+    m_inKey = false;
+    skipHiddenLines(oldPos);
+}
+
+// Arrow keys, Page Up/Down … step over folded lines instead of opening them.
+void CodeEditor::skipHiddenLines(int oldPos)
+{
+    QTextCursor c = textCursor();
+    QTextBlock b = c.block();
+    if (b.isVisible()) return;
+    const bool forward = c.position() >= oldPos;
+    QTextBlock t = b;
+    if (forward) {
+        while (t.isValid() && !t.isVisible()) t = t.next();
+        if (!t.isValid()) { t = b; while (t.isValid() && !t.isVisible()) t = t.previous(); }
+    } else {
+        while (t.isValid() && !t.isVisible()) t = t.previous();
+        if (!t.isValid()) { t = b; while (t.isValid() && !t.isVisible()) t = t.next(); }
+    }
+    if (!t.isValid()) return;
+    // below the fold: start of that line; above it: end of the folded line
+    const int pos = (t.blockNumber() > b.blockNumber()) ? t.position() : t.position() + t.length() - 1;
+    c.setPosition(pos, c.hasSelection() ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor);
+    m_inKey = true;
+    setTextCursor(c);
+    m_inKey = false;
+}
+
+void CodeEditor::handleKey(QKeyEvent *e)
+{
     if (e->key() == Qt::Key_Escape && !m_matches.isEmpty()) {
         clearHighlights();
         return;
@@ -166,6 +466,15 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
 
 void CodeEditor::mousePressEvent(QMouseEvent *e)
 {
+    if (e->button() == Qt::LeftButton) {
+        for (const auto &box : m_foldBoxes) {
+            if (!box.first.contains(e->position())) continue;
+            FoldState *fs = FoldState::of(document());
+            fs->ensureFresh();
+            fs->setFolded(box.second, false);
+            return;
+        }
+    }
     QPlainTextEdit::mousePressEvent(e);   // moves the cursor to the click
     if (e->button() == Qt::LeftButton && (e->modifiers() & Qt::ControlModifier))
         emit syncToPdfRequested();
@@ -187,6 +496,13 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
     small.setPixelSize(qMax(8, h - 6));
     small.setBold(true);
     const QFont normal = painter.font();
+    FoldState *fs = FoldState::of(document());
+    const int foldW = foldColumnWidth();
+    const qreal fx = m_lineNumbers->width() - foldW / 2.0 - 1;
+    const qreal ts = foldW * 0.30;   // triangle half size
+    QColor openColor = pal.color(QPalette::PlaceholderText);
+    openColor.setAlpha(150);
+    const QColor closedColor = pal.color(QPalette::Highlight);
 
     while (block.isValid() && top <= event->rect().bottom()) {
         if (block.isVisible() && bottom >= event->rect().top()) {
@@ -207,13 +523,159 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
                 painter.setFont(normal);
             }
             painter.setPen(pal.color(QPalette::PlaceholderText));
-            painter.drawText(kGutterMarks, top, m_lineNumbers->width() - kGutterMarks - 6, h, Qt::AlignRight,
+            painter.drawText(kGutterMarks, top, m_lineNumbers->width() - kGutterMarks - foldW - 4, h, Qt::AlignRight,
                              QString::number(line));
+            if (fs->info.regions.contains(number)) {
+                const bool closed = fs->isFolded(number);
+                const qreal cy = top + h / 2.0;
+                QPolygonF tri;
+                if (closed)   // pointing right: folded
+                    tri << QPointF(fx - ts * 0.7, cy - ts) << QPointF(fx - ts * 0.7, cy + ts) << QPointF(fx + ts * 0.9, cy);
+                else          // pointing down: can be folded
+                    tri << QPointF(fx - ts, cy - ts * 0.6) << QPointF(fx + ts, cy - ts * 0.6) << QPointF(fx, cy + ts * 0.9);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(closed ? closedColor : openColor);
+                painter.drawPolygon(tri);
+            }
         }
         block = block.next();
         top = bottom;
         bottom = top + qRound(blockBoundingRect(block).height());
         ++number;
+    }
+}
+
+void CodeEditor::gutterPressed(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton) return;
+    if (e->position().x() < m_lineNumbers->width() - foldColumnWidth() - 2) return;
+    const qreal y = e->position().y();
+    for (QTextBlock b = firstVisibleBlock(); b.isValid(); b = b.next()) {
+        if (!b.isVisible()) continue;
+        const QRectF r = blockBoundingGeometry(b).translated(contentOffset());
+        if (r.top() > m_lineNumbers->height()) break;
+        if (y < r.top() || y >= r.bottom()) continue;
+        FoldState *fs = FoldState::of(document());
+        fs->ensureFresh();
+        const int n = b.blockNumber();
+        if (!fs->info.regions.contains(n)) return;
+        const bool fold = !fs->isFolded(n);
+        if (fold) {
+            // Keep the cursor out of the lines about to be hidden.
+            const int cur = textCursor().blockNumber();
+            if (cur > n && cur <= fs->info.regions.value(n)) {
+                QTextCursor c(b);
+                c.movePosition(QTextCursor::EndOfBlock);
+                m_inKey = true;
+                setTextCursor(c);
+                m_inKey = false;
+            }
+        }
+        fs->setFolded(n, fold);
+        return;
+    }
+}
+
+void CodeEditor::toggleFold()
+{
+    FoldState *fs = FoldState::of(document());
+    fs->ensureFresh();
+    const int cur = textCursor().blockNumber();
+    int start = -1;
+    if (fs->info.regions.contains(cur)) {
+        start = cur;
+    } else {   // the innermost region around the cursor
+        int span = INT_MAX;
+        for (auto it = fs->info.regions.cbegin(); it != fs->info.regions.cend(); ++it)
+            if (it.key() < cur && cur <= it.value() && it.value() - it.key() < span) {
+                start = it.key();
+                span = it.value() - it.key();
+            }
+    }
+    if (start < 0) return;
+    const bool fold = !fs->isFolded(start);
+    if (fold && cur != start) {
+        QTextCursor c(document()->findBlockByNumber(start));
+        c.movePosition(QTextCursor::EndOfBlock);
+        m_inKey = true;
+        setTextCursor(c);
+        m_inKey = false;
+    }
+    fs->setFolded(start, fold);
+    ensureCursorVisible();
+}
+
+void CodeEditor::foldAll()
+{
+    FoldState *fs = FoldState::of(document());
+    fs->ensureFresh();
+    fs->folded.clear();
+    for (auto it = fs->info.regions.cbegin(); it != fs->info.regions.cend(); ++it)
+        if (it.key() != fs->info.documentStart)
+            fs->folded.append(QTextCursor(document()->findBlockByNumber(it.key())));
+    // Move the cursor to the outermost folded line above it, if it is about to be hidden.
+    const int cur = textCursor().blockNumber();
+    int target = -1;
+    for (auto it = fs->info.regions.cbegin(); it != fs->info.regions.cend(); ++it)
+        if (it.key() != fs->info.documentStart && it.key() < cur && cur <= it.value() && (target < 0 || it.key() < target))
+            target = it.key();
+    if (target >= 0) {
+        QTextCursor c(document()->findBlockByNumber(target));
+        c.movePosition(QTextCursor::EndOfBlock);
+        m_inKey = true;
+        setTextCursor(c);
+        m_inKey = false;
+    }
+    fs->apply();
+    ensureCursorVisible();
+}
+
+void CodeEditor::unfoldAll()
+{
+    FoldState *fs = FoldState::of(document());
+    fs->folded.clear();
+    fs->apply();
+    ensureCursorVisible();
+}
+
+// Draws a "⋯ N lines" box after each folded line; clicking it opens the fold.
+void CodeEditor::paintEvent(QPaintEvent *e)
+{
+    QPlainTextEdit::paintEvent(e);
+    m_foldBoxes.clear();
+    FoldState *fs = FoldState::of(document());
+    if (fs->folded.isEmpty()) return;
+    QPainter p(viewport());
+    p.setRenderHint(QPainter::Antialiasing);
+    QFont f = font();
+    f.setPointSizeF(f.pointSizeF() * 0.85);
+    p.setFont(f);
+    const QFontMetricsF fm(f);
+    const QColor accent = palette().color(QPalette::Highlight);
+    QColor fill = accent;
+    fill.setAlpha(30);
+    const QPointF offset = contentOffset();
+    for (QTextBlock b = firstVisibleBlock(); b.isValid(); b = b.next()) {
+        if (!b.isVisible()) continue;
+        const QRectF r = blockBoundingGeometry(b).translated(offset);
+        if (r.top() > viewport()->height()) break;
+        const int n = b.blockNumber();
+        if (!fs->isFolded(n)) continue;
+        const int hidden = fs->info.regions.value(n) - n;
+        QTextLayout *lay = b.layout();
+        if (!lay || lay->lineCount() == 0) continue;
+        const QTextLine last = lay->lineAt(lay->lineCount() - 1);
+        const QString label = hidden == 1 ? tr("⋯ 1 line") : tr("⋯ %1 lines").arg(hidden);
+        const qreal w = fm.horizontalAdvance(label) + 10;
+        const qreal x = r.left() + last.x() + last.naturalTextWidth() + 8;
+        const qreal y = r.top() + last.y() + 1;
+        const QRectF box(x, y, w, last.height() - 2);
+        p.setPen(QPen(accent, 1));
+        p.setBrush(fill);
+        p.drawRoundedRect(box, 4, 4);
+        p.setPen(accent);
+        p.drawText(box, Qt::AlignCenter, label);
+        m_foldBoxes.append({box, n});
     }
 }
 
