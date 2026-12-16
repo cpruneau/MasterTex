@@ -12,12 +12,6 @@
 
 class QWidget;
 
-class PreferencesDialog : public QDialog {
-    Q_OBJECT
-public:
-    explicit PreferencesDialog(QWidget *parent = nullptr);
-};
-
 namespace Dialogs {
 QString documentClass(QWidget *parent);
 QString usePackage(QWidget *parent);

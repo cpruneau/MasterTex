@@ -142,7 +142,7 @@ a base `Figures/` → Classic, otherwise FreeStyle).
   Double-click to jump to the place.
 - **Build**: Tools > Run (Cmd+R) runs `latexmk`; Run All (Cmd+Shift+R) forces a full rebuild;
   View PDF opens the result. MasterTex adds `/Library/TeX/texbin` to the search path, because
-  apps started from the Dock don't see your shell's PATH (Options > Settings to change it).
+  apps started from the Dock don't see your shell's PATH (MasterTex > Preferences > Build to change it).
 - **Menus**: File, Edit, LaTeX, Tools, Math (symbol submenus, matrix), Wizards (figure, table,
   list, matrix, new chapter file, bibliography entry), Bibliography, Macros (placeholder),
   View, Options, Help.
@@ -160,7 +160,9 @@ a base `Figures/` → Classic, otherwise FreeStyle).
   distribution, preamble commands, sectioning, environments, boxes, fonts, tabular, spacing, accents,
   include files, cross references, \ref to next/previous label; math environments, functions,
   definitions, font styles, stacking symbols, accents and spaces.
-- **Preferences** (MasterTex menu, Cmd+,): empty for now; line endings and encoding come next.
+- **Preferences** (MasterTex menu, Cmd+,): General, Shortcuts, Editor, Syntax Highlighting, Completion,
+  Language Checking, Internal PDF Viewer, SVN/GIT and Build tabs. Passwords and API keys go to the
+  macOS Keychain. Settings for features still to come are stored and marked "Not active yet".
 - **Symbol panes**: Math > Show Symbol Panes (Greek, operators, relations, arrows, physics).
 - **Safety**: saves are atomic (a crash mid-save can't corrupt a file); unsaved buffers are
   autosaved every minute and offered for recovery the next time the file is opened.

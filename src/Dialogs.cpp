@@ -1,5 +1,5 @@
 #include "Dialogs.h"
-#include "SettingsDialog.h"
+#include "Preferences.h"
 
 #include <QApplication>
 #include <QFile>
@@ -29,18 +29,6 @@
 
 // ---------------------------------------------------------------------------
 
-PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent)
-{
-    setWindowTitle(tr("Preferences"));
-    auto *lay = new QVBoxLayout(this);
-    lay->addStretch();   // line endings, encoding … will go here
-    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    connect(bb, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(bb, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    lay->addWidget(bb);
-    resize(480, 320);
-}
-
 // ---------------------------------------------------------------------------
 // Installed classes and packages
 
@@ -51,11 +39,11 @@ QStringList Dialogs::installedTexFiles(const QString &extension)
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
     QStringList roots;
-    const QString kpse = SettingsDialog::findProgram("kpsewhich");
+    const QString kpse = Prefs::findProgram("kpsewhich");
     if (!kpse.isEmpty()) {
         for (const char *var : {"TEXMFDIST", "TEXMFLOCAL", "TEXMFHOME"}) {
             QProcess p;
-            p.setProcessEnvironment(SettingsDialog::environment());
+            p.setProcessEnvironment(Prefs::environment());
             p.start(kpse, {QString("-var-value=%1").arg(var)});
             if (!p.waitForFinished(5000)) continue;
             const QString root = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();

@@ -17,6 +17,8 @@ public:
     void insertSnippet(const QString &snippet);
     void toggleComment();
     void setEditorFontSize(int pt);
+    // Font, colors, gutter, indentation and typing helpers from the Preferences.
+    void applyPreferences();
 
     // Line operations
     void deleteLines();
@@ -82,6 +84,18 @@ private:
     void handleKey(QKeyEvent *e);
     void skipHiddenLines(int oldPos);
     int foldColumnWidth() const;
+
+    bool insertSmartText(QKeyEvent *e);   // TeX quotes, math delimiters, spaces for Tab
+    void updateTabStops();
+
+    // From the Preferences (applyPreferences)
+    int m_lineNumberEvery = 1;    // 0 none, 1 all, N every Nth line
+    bool m_allowFold = true;
+    bool m_foldGutter = true;
+    bool m_indentSpaces = false;
+    int m_indentWidth = 4;
+    bool m_texQuotes = false;
+    bool m_autoMath = false;
 
     bool m_inKey = false;                        // cursor moves by keys skip folds instead of opening them
     QVector<QPair<QRectF, int>> m_foldBoxes;     // "⋯" boxes after folded lines -> block number

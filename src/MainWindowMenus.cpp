@@ -5,10 +5,12 @@
 
 #include "CodeEditor.h"
 #include "Dialogs.h"
+#include "PreferencesDialog.h"
+#include "Shortcuts.h"
 #include "FindBar.h"
 #include "BookToolsUi.h"
 #include "Project.h"
-#include "SettingsDialog.h"
+#include "Preferences.h"
 #include "SymbolPanel.h"
 #include "Wizards.h"
 
@@ -91,6 +93,8 @@ void MainWindow::createMenus()
     createToolsMenu();
     createMathMenu();
     createOtherMenus();
+    // Gives every menu item an id for the Shortcuts tab and applies the user's shortcuts.
+    Shortcuts::registerMenuBar(menuBar());
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +115,7 @@ void MainWindow::createFileMenu()
     file->addAction(m_a["open"]);
     file->addAction(m_a["openProject"]);
     m_recentMenu = file->addMenu(tr("Recent Projects"));
+    m_recentMenu->setProperty("mtNoShortcuts", true);   // filled at run time
     updateRecentMenu();
     file->addSeparator();
     file->addAction(act(tr("New &Window"), QKeySequence("Ctrl+Shift+N"), [this]() {
@@ -678,15 +683,9 @@ void MainWindow::createOtherMenus()
     }));
 
     QMenu *options = menuBar()->addMenu(tr("&Options"));
-    QAction *settings = act(tr("&Settings…"), QKeySequence(), [this]() { showSettings(); });
-    settings->setMenuRole(QAction::NoRole);   // stays in the Options menu on macOS
-    options->addAction(settings);
     options->addAction(act(tr("Project Layout…"), QKeySequence(), [this]() { chooseProjectLayout(); }));
     // On macOS, Qt moves this item to the MasterTex application menu.
-    QAction *prefs = act(tr("Preferences…"), QKeySequence::Preferences, [this]() {
-        PreferencesDialog dlg(this);
-        dlg.exec();
-    });
+    QAction *prefs = act(tr("Preferences…"), QKeySequence::Preferences, [this]() { showPreferences(); });
     prefs->setMenuRole(QAction::PreferencesRole);
     options->addAction(prefs);
 

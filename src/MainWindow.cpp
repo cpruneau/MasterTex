@@ -4,7 +4,7 @@
 #include "DocumentManager.h"
 #include "LatexHighlighter.h"
 #include "Project.h"
-#include "SettingsDialog.h"
+#include "Preferences.h"
 #include "StructurePanel.h"
 #include "SymbolPanel.h"
 #include "Wizards.h"
@@ -13,6 +13,7 @@
 #include "RestructureDialog.h"
 #include "BookToolsUi.h"
 #include "Dialogs.h"
+#include "PreferencesDialog.h"
 #ifdef MASTERTEX_HAS_PDF
 #include "PdfViewer.h"
 #endif
@@ -47,7 +48,8 @@
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QToolBar>
-#include <QToolButton>
+#include <QPushButton>
+#include <QTimer>
 #include <QToolButton>
 #include <QMenu>
 #include <QTreeView>
@@ -120,8 +122,13 @@ static QString masterFileFor(const QString &path, const QString &text)
 
 MainWindow *MainWindow::newWindow(const QString &projectMaster)
 {
+    static bool first = true;
     auto *w = new MainWindow(projectMaster);
     w->show();
+    if (first) {
+        first = false;
+        if (Prefs::flag(Prefs::SanityCheck)) QTimer::singleShot(400, w, [w]() { w->checkSanity(); });
+    }
     return w;
 }
 
@@ -193,15 +200,13 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
         m_stopAct->setEnabled(false);
         if (!ok && m_latexRun) m_messageTabs->setCurrentIndex(0);
         if (ok && m_viewAfterBuild) viewPdf();
-#ifdef MASTERTEX_HAS_PDF
-        else if (m_latexRun && m_pdfDock->isVisible() && QFileInfo::exists(pdfPath()))
-            m_pdf->load(pdfPath());   // refresh the pane, keeping the page you were on
-#endif
+        else if (ok && m_latexRun && Prefs::flag(Prefs::PreviewAuto))
+            refreshPreview();
         m_viewAfterBuild = false;
     });
     connect(m_build, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
         if (err == QProcess::FailedToStart) {
-            m_log->appendPlainText(tr("Could not start the build program. Check Options > Settings."));
+            m_log->appendPlainText(tr("Could not start the build program. Check MasterTex > Preferences > Build."));
             m_runAct->setEnabled(true);
             m_runAllAct->setEnabled(true);
             m_stopAct->setEnabled(false);
@@ -210,6 +215,23 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
 
     auto *docs = DocumentManager::instance();
     connect(docs, &DocumentManager::documentRenamed, this, [this]() { updateTabTitles(); updateTitle(); });
+
+    // Preferences > Internal PDF Viewer > Auto-recompile: build once after a burst of saves,
+    // in the window you are working in.
+    m_recompileTimer = new QTimer(this);
+    m_recompileTimer->setSingleShot(true);
+    m_recompileTimer->setInterval(400);
+    connect(m_recompileTimer, &QTimer::timeout, this, [this]() {
+        if (m_project && m_build->state() == QProcess::NotRunning) runBuild(false);
+    });
+    connect(docs, &DocumentManager::documentSaved, this, [this](const QString &path) {
+        if (!Prefs::flag(Prefs::AutoRecompile) || !m_project) return;
+        if (!m_project->containsFile(path) && path != m_project->masterFile()) return;
+        QWidget *aw = QApplication::activeWindow();
+        if (aw != this && !(aw && aw->parentWidget() == this)) return;
+        m_recompileTimer->start();
+    });
+    connect(Preferences::instance(), &Preferences::changed, this, &MainWindow::applyPreferences);
 
     m_status = new QLabel(this);
     statusBar()->addPermanentWidget(m_status);
@@ -223,6 +245,7 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
     createDocks();
     createMenus();
     createToolBars();
+    applyPreferences();
 
     resize(1400, 900);
     restoreState(QSettings().value("window/state").toByteArray());
@@ -963,7 +986,7 @@ void MainWindow::runTool(const QString &programName, const QStringList &args, co
     }
     if (!saveAll()) return;
 
-    const QString program = SettingsDialog::findProgram(programName);
+    const QString program = Prefs::findProgram(programName);
     m_messagesDock->show();
     m_messageTabs->setCurrentIndex(1);
     m_log->clear();
@@ -971,12 +994,12 @@ void MainWindow::runTool(const QString &programName, const QStringList &args, co
     if (latexRun) m_buildIssues.clear();
     if (program.isEmpty()) {
         m_log->appendPlainText(tr("Could not find \"%1\". Install MacTeX, or set the program and search path "
-                                  "in Options > Settings.").arg(programName));
+                                  "in MasterTex > Preferences > Build.").arg(programName));
         m_viewAfterBuild = false;
         return;
     }
     m_latexRun = latexRun;
-    m_build->setProcessEnvironment(SettingsDialog::environment());
+    m_build->setProcessEnvironment(Prefs::environment());
     m_build->setWorkingDirectory(m_project->rootDir());
     m_log->appendPlainText(QString("$ %1 %2\n").arg(QFileInfo(program).fileName(), args.join(' ')));
     m_runAct->setEnabled(false);
@@ -989,10 +1012,10 @@ void MainWindow::runTool(const QString &programName, const QStringList &args, co
 void MainWindow::runBuild(bool full)
 {
     if (!ensureProject()) return;
-    QStringList args = SettingsDialog::latexmkArguments();
+    QStringList args = Prefs::latexmkArguments();
     if (full) args << "-g";
     args << QFileInfo(m_project->masterFile()).fileName();
-    runTool(SettingsDialog::latexmkProgram(), args, full ? tr("Rebuilding everything…") : tr("Compiling…"), true);
+    runTool(Prefs::latexmkProgram(), args, full ? tr("Rebuilding everything…") : tr("Compiling…"), true);
 }
 
 void MainWindow::runAuxTool(const QString &tool)
@@ -1017,7 +1040,7 @@ void MainWindow::runAuxTool(const QString &tool)
 void MainWindow::cleanBuild()
 {
     if (!ensureProject()) return;
-    runTool(SettingsDialog::latexmkProgram(), {"-c", QFileInfo(m_project->masterFile()).fileName()},
+    runTool(Prefs::latexmkProgram(), {"-c", QFileInfo(m_project->masterFile()).fileName()},
             tr("Cleaning auxiliary files…"), false);
 }
 
@@ -1321,6 +1344,10 @@ QString MainWindow::pdfPath() const
 
 void MainWindow::viewPdf()
 {
+    if (!Prefs::flag(Prefs::PreviewInternal)) {
+        viewPdfExternal();
+        return;
+    }
     if (!ensureProject()) return;
     const QString pdf = pdfPath();
     if (!QFileInfo::exists(pdf)) {
@@ -1339,8 +1366,34 @@ void MainWindow::viewPdf()
 void MainWindow::viewPdfExternal()
 {
     if (!ensureProject()) return;
-    if (QFileInfo::exists(pdfPath())) QDesktopServices::openUrl(QUrl::fromLocalFile(pdfPath()));
-    else statusBar()->showMessage(tr("No PDF yet — run the build first (Tools > Compile)."), 5000);
+    if (!QFileInfo::exists(pdfPath())) {
+        statusBar()->showMessage(tr("No PDF yet — run the build first (Tools > Compile)."), 5000);
+        return;
+    }
+    const QString viewer = Prefs::text(Prefs::ExternalViewer);
+    bool started = false;
+    if (!viewer.isEmpty()) {
+#ifdef Q_OS_MACOS
+        started = QProcess::startDetached("/usr/bin/open", {"-a", viewer, pdfPath()});
+#else
+        started = QProcess::startDetached(viewer, {pdfPath()});
+#endif
+        if (!started)
+            statusBar()->showMessage(tr("Could not start %1 — opening the PDF with the default app.").arg(viewer), 6000);
+    }
+    if (!started) QDesktopServices::openUrl(QUrl::fromLocalFile(pdfPath()));
+}
+
+void MainWindow::refreshPreview()
+{
+    if (!QFileInfo::exists(pdfPath())) return;
+#ifdef MASTERTEX_HAS_PDF
+    if (!Prefs::flag(Prefs::PreviewInternal) || !m_pdfDock->isVisible()) return;
+    m_pdf->load(pdfPath());   // keeps the page you were on
+    const QString style = Prefs::text(Prefs::PreviewStyle);
+    if (style == "firstPage") m_pdf->showFirstPage();
+    else if (style == "lastEdit" && currentEditor()) syncToPdf(currentEditor());
+#endif
 }
 
 void MainWindow::syncToPdf(CodeEditor *e)
@@ -1448,43 +1501,82 @@ void MainWindow::findRepetitions()
 {
     CodeEditor *e = currentEditor();
     if (!e) return;
-    // A word (5+ letters) that comes back within the next 12 words.
+    // Preferences > Language Checking:
+    //  - a word (5+ letters) repeated within one sentence, and/or in the next sentence;
+    //    with neither option, within the next 12 words;
+    //  - undesirable words and phrases wherever they appear.
+    const bool inSentence = Prefs::flag(Prefs::RepeatSentence);
+    const bool nearby = Prefs::flag(Prefs::RepeatNearby);
+    const bool undesirable = Prefs::flag(Prefs::Undesirable);
     const int window = 12;
     QString text = e->document()->toPlainText();
     static const QRegularExpression comment(R"((?<!\\)%[^\n]*)");
     static const QRegularExpression command(R"(\\[A-Za-z@]+\*?)");
     static const QRegularExpression word(R"([A-Za-z\x{00C0}-\x{024F}]{5,})");
-    text.replace(comment, QString());
-    // Keep offsets: blank out commands rather than removing them.
-    auto cm = command.globalMatch(text);
+    static const QRegularExpression sentenceEnd(R"([.!?](?=\s|$)|\n\s*\n)");
+    // Keep offsets: blank out comments and commands rather than removing them.
+    auto blank = [](QString &t, const QRegularExpression &re) {
+        auto it = re.globalMatch(t);
+        QList<QPair<int, int>> spans;
+        while (it.hasNext()) { auto m = it.next(); spans << qMakePair(int(m.capturedStart()), int(m.capturedLength())); }
+        for (const auto &sp : spans) t.replace(sp.first, sp.second, QString(sp.second, ' '));
+    };
     QString masked = text;
-    while (cm.hasNext()) {
-        auto m = cm.next();
-        masked.replace(m.capturedStart(), m.capturedLength(), QString(m.capturedLength(), ' '));
-    }
-    struct W { QString w; int pos; };
+    blank(masked, comment);
+    blank(masked, command);
+
+    // sentence index of every position
+    QVector<int> sentenceStarts{0};
+    for (auto it = sentenceEnd.globalMatch(masked); it.hasNext();) sentenceStarts << int(it.next().capturedEnd());
+    auto sentenceOf = [&](int pos) {
+        return int(std::upper_bound(sentenceStarts.begin(), sentenceStarts.end(), pos) - sentenceStarts.begin()) - 1;
+    };
+
+    struct W { QString w; int pos; int sentence; };
     QVector<W> words;
-    auto it = word.globalMatch(masked);
-    while (it.hasNext()) {
+    for (auto it = word.globalMatch(masked); it.hasNext();) {
         auto m = it.next();
-        words.push_back({m.captured().toLower(), int(m.capturedStart())});
+        words.push_back({m.captured().toLower(), int(m.capturedStart()), sentenceOf(int(m.capturedStart()))});
     }
     m_repetitions->clear();
     const QString path = e->filePath();
     int found = 0;
-    for (int i = 0; i < words.size(); ++i)
-        for (int j = i + 1; j < words.size() && j <= i + window; ++j)
-            if (words[i].w == words[j].w) {
-                const int line = text.left(words[j].pos).count('\n') + 1;
-                auto *item = new QTreeWidgetItem(QStringList{
-                    tr("\"%1\" repeated within %2 words").arg(words[i].w).arg(j - i),
-                    QString("%1:%2").arg(QFileInfo(path).fileName()).arg(line)});
-                item->setData(0, FileRole, path);
-                item->setData(0, LineRole, line);
-                m_repetitions->addTopLevelItem(item);
-                ++found;
+    auto add = [&](const QString &message, int pos) {
+        const int line = text.left(pos).count('\n') + 1;
+        auto *item = new QTreeWidgetItem(QStringList{message, QString("%1:%2").arg(QFileInfo(path).fileName()).arg(line)});
+        item->setData(0, FileRole, path);
+        item->setData(0, LineRole, line);
+        m_repetitions->addTopLevelItem(item);
+        ++found;
+    };
+    const int maxGap = nearby ? 1 : 0;
+    for (int i = 0; i < words.size(); ++i) {
+        for (int j = i + 1; j < words.size(); ++j) {
+            if (inSentence || nearby) {
+                const int gap = words[j].sentence - words[i].sentence;
+                if (gap > maxGap) break;
+                if (gap == 0 && !inSentence) continue;
+            } else if (j > i + window) {
                 break;
             }
+            if (words[i].w != words[j].w) continue;
+            const int gap = words[j].sentence - words[i].sentence;
+            add(inSentence || nearby
+                    ? (gap == 0 ? tr("\"%1\" repeated in the same sentence").arg(words[i].w)
+                                : tr("\"%1\" repeated in the next sentence").arg(words[i].w))
+                    : tr("\"%1\" repeated within %2 words").arg(words[i].w).arg(j - i),
+                words[j].pos);
+            break;
+        }
+    }
+    if (undesirable) {
+        for (const QString &bad : Prefs::value(Prefs::UndesirableList).toStringList()) {
+            const QRegularExpression re("\\b" + QRegularExpression::escape(bad) + "\\b",
+                                        QRegularExpression::CaseInsensitiveOption);
+            for (auto it = re.globalMatch(masked); it.hasNext();)
+                add(tr("Undesirable: \"%1\"").arg(bad), int(it.next().capturedStart()));
+        }
+    }
     m_messagesDock->show();
     m_messageTabs->setCurrentWidget(m_repetitions);
     m_messageTabs->setTabText(m_messageTabs->indexOf(m_repetitions), tr("Repetitions (%1)").arg(found));
@@ -1506,14 +1598,33 @@ void MainWindow::thesaurus()
 #endif
 }
 
-void MainWindow::showSettings()
+void MainWindow::showPreferences()
 {
-    SettingsDialog dlg(this);
-    if (dlg.exec() != QDialog::Accepted) return;
-    const int pt = QSettings().value("editor/fontSize", 13).toInt();
-    for (QWidget *w : QApplication::topLevelWidgets())
-        if (auto *mw = qobject_cast<MainWindow *>(w))
-            for (CodeEditor *e : mw->allEditors()) e->setEditorFontSize(pt);
+    PreferencesDialog dlg(this);
+    dlg.exec();   // OK and Apply store the values and emit Preferences::changed()
+}
+
+void MainWindow::applyPreferences()
+{
+    const int px = Prefs::number(Prefs::ToolbarIcons);
+    setIconSize(px > 0 ? QSize(px, px) : QSize());
+}
+
+void MainWindow::checkSanity()
+{
+    QStringList missing;
+    const QString build = Prefs::latexmkProgram();
+    if (Prefs::findProgram(build).isEmpty()) missing << build;
+    for (const char *tool : {"pdflatex", "kpsewhich", "synctex"})
+        if (Prefs::findProgram(tool).isEmpty()) missing << tool;
+    if (missing.isEmpty()) return;
+    QMessageBox box(QMessageBox::Warning, tr("MasterTex"),
+                    tr("Some TeX programs were not found: %1.").arg(missing.join(", ")), QMessageBox::Ok, this);
+    box.setInformativeText(tr("Install MacTeX, or set the program and search path in Preferences > Build. "
+                              "(This check can be turned off in Preferences > General.)"));
+    QPushButton *open = box.addButton(tr("Open Preferences…"), QMessageBox::ActionRole);
+    box.exec();
+    if (box.clickedButton() == open) showPreferences();
 }
 
 void MainWindow::zoom(int delta)

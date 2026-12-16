@@ -16,7 +16,9 @@ set(SOURCES
     src/StructurePanel.cpp
     src/SymbolPanel.cpp
     src/Wizards.cpp
-    src/SettingsDialog.cpp
+    src/Preferences.cpp
+    src/PreferencesDialog.cpp
+    src/Shortcuts.cpp
     src/MainWindow.cpp
     src/MainWindowMenus.cpp
     src/FindBar.cpp
@@ -36,7 +38,9 @@ set(HEADERS
     src/StructurePanel.h
     src/SymbolPanel.h
     src/Wizards.h
-    src/SettingsDialog.h
+    src/Preferences.h
+    src/PreferencesDialog.h
+    src/Shortcuts.h
     src/MainWindow.h
     src/FindBar.h
     src/Dialogs.h
@@ -61,6 +65,10 @@ else()
 endif()
 
 target_link_libraries(MasterTex PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+if(APPLE)
+    # Keychain (passwords and API keys from the Preferences)
+    target_link_libraries(MasterTex PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 
 if(APPLE)
     # When installed into dist/, the app must find the Qt frameworks that

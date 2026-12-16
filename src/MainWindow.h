@@ -27,6 +27,7 @@ class QTabWidget;
 class QTextDocument;
 class QTreeView;
 class QTreeWidget;
+class QTimer;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -121,7 +122,10 @@ private:
     void afterFilesChanged(const QHash<QString, QString> &pathMap, const QStringList &changedFiles);
     void syncToPdf(CodeEditor *e);
     QString pdfPath() const;
-    void showSettings();
+    void showPreferences();
+    void applyPreferences();      // toolbar icons and other window-level settings
+    void checkSanity();           // Preferences > General > Sanity check on startup
+    void refreshPreview();        // reload the PDF pane after a build, per the update style
     void about();
     void zoom(int delta);
     void wizardChapter();
@@ -158,6 +162,7 @@ private:
     QDockWidget *m_pdfDock = nullptr;
     QTreeWidget *m_repetitions = nullptr;
     bool m_viewAfterBuild = false;
+    QTimer *m_recompileTimer = nullptr;   // Preferences: auto-recompile on save
     bool m_latexRun = false;
     bool m_logMarkersOn = true;
     QString m_navFile;

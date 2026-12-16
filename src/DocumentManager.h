@@ -55,8 +55,13 @@ private:
     explicit DocumentManager(QObject *parent = nullptr);
     QString autosavePath(const QString &path) const;
     void autosaveAll();
-    static bool readFile(const QString &path, QString *text, QString *error);
-    static bool writeFile(const QString &path, const QString &text, QString *error);
+    // encoding: the one the file was decoded with (UTF-8 when valid, else the default encoding)
+    static bool readFile(const QString &path, QString *text, QString *error, QString *encoding = nullptr);
+    static bool writeFile(const QString &path, const QString &text, QString *error,
+                          const QString &encoding = QStringLiteral("UTF-8"));
+    // "Remove trailing whitespace" / "tabs to spaces" on save, applied to the document itself.
+    static void cleanWhitespace(QTextDocument *doc);
+    static QString encodingOf(const QTextDocument *doc);
 
     struct Entry {
         QTextDocument *doc = nullptr;

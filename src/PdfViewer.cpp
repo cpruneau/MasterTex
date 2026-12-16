@@ -1,6 +1,6 @@
 #include "PdfViewer.h"
 #include "DocumentManager.h"
-#include "SettingsDialog.h"
+#include "Preferences.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -83,8 +83,16 @@ protected:
                 cache.insert(i, img);
                 trimCache(i);
             }
+            if (m_viewer->m_shadow)
+                for (int k = 1; k <= 4; ++k)
+                    p.fillRect(r.translated(k, k), QColor(0, 0, 0, 28 - k * 5));
             p.fillRect(r, Qt::white);
             p.drawImage(r.topLeft(), cache.value(i));
+            if (m_viewer->m_border) {
+                p.setPen(QPen(QColor(0, 0, 0, 120), 1));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(r.adjusted(-0.5, -0.5, 0.5, 0.5));
+            }
             if (i == highlightPage && !highlightRect.isNull()) {
                 const qreal z = m_viewer->m_zoom;
                 QRectF h(r.left() + highlightRect.left() * z, r.top() + highlightRect.top() * z,
@@ -166,6 +174,18 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
     bar->addWidget(m_zoomLabel);
     button("+", tr("Zoom in"), [this]() { setZoom(m_zoom * 1.2, false); });
     button(tr("Fit Width"), tr("Fit the page width to the pane"), [this]() { setZoom(m_zoom, true); });
+    button(tr("Fit Page"), tr("Fit the whole page in the pane"), [this]() {
+        m_fitPage = true;
+        m_fitWidth = false;
+        const int page = currentPage();
+        relayout();
+        scrollToPage(page);
+    });
+    m_sizeLabel = new QLabel;
+    m_sizeLabel->setStyleSheet("color: gray;");
+    m_sizeLabel->setToolTip(tr("Size of the page shown"));
+    bar->addSpacing(8);
+    bar->addWidget(m_sizeLabel);
     bar->addStretch();
     button("↻", tr("Reload the PDF"), [this]() { reload(); });
     auto *hint = new QLabel(tr("Cmd-click or double-click → source"));
@@ -195,6 +215,36 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
     connect(m_doc, &QPdfDocument::statusChanged, this, [this](QPdfDocument::Status s) {
         if (s == QPdfDocument::Status::Ready) relayout();
     });
+    connect(&m_watch, &QTimer::timeout, this, [this]() {
+        if (m_path.isEmpty() || !Prefs::flag(Prefs::PreviewAuto)) return;
+        const QFileInfo fi(m_path);
+        // reload once the file has changed and has not been touched for a second (build finished)
+        if (fi.exists() && fi.size() > 0 && fi.lastModified() != m_loadedMtime
+            && fi.lastModified().msecsTo(QDateTime::currentDateTime()) > 1000)
+            load(m_path);
+    });
+    applyPreferences();
+    connect(Preferences::instance(), &Preferences::changed, this, &PdfViewer::applyPreferences);
+}
+
+void PdfViewer::applyPreferences()
+{
+    m_border = Prefs::flag(Prefs::PdfBorder);
+    m_shadow = Prefs::flag(Prefs::PdfShadow);
+    const int every = Prefs::number(Prefs::PreviewEvery);
+    if (every > 0) m_watch.start(every * 1000);
+    else m_watch.stop();
+
+    const QString mode = Prefs::text(Prefs::PdfScaleMode);
+    const qreal scale = qBound(25, Prefs::number(Prefs::PreviewScale), 400) / 100.0;
+    m_fitWidth = mode == "fitWidth";
+    m_fitPage = mode == "fitPage";
+    if (mode == "actual") m_zoom = logicalDpiX() / 72.0 * scale;   // 1 cm on paper = 1 cm on screen
+    else if (mode == "screen") m_zoom = scale;                      // one pixel per point
+    const int page = currentPage();
+    relayout();
+    scrollToPage(page);
+    m_canvas->update();
 }
 
 PdfViewer::~PdfViewer() = default;
@@ -230,6 +280,7 @@ bool PdfViewer::load(const QString &pdfPath)
     m_buffer->open(QIODevice::ReadOnly);
     m_doc->load(m_buffer);
     m_path = pdfPath;
+    m_loadedMtime = QFileInfo(pdfPath).lastModified();
     if (!isLoaded()) {
         emit message(tr("Could not read %1").arg(QFileInfo(pdfPath).fileName()));
         return false;
@@ -251,7 +302,7 @@ void PdfViewer::reload()
 
 bool PdfViewer::eventFilter(QObject *obj, QEvent *ev)
 {
-    if (obj == m_scroll->viewport() && ev->type() == QEvent::Resize && m_fitWidth && isLoaded()) {
+    if (obj == m_scroll->viewport() && ev->type() == QEvent::Resize && (m_fitWidth || m_fitPage) && isLoaded()) {
         const int page = currentPage();
         relayout();
         scrollToPage(page);
@@ -266,6 +317,14 @@ void PdfViewer::relayout()
         qreal maxW = 1;
         for (int i = 0; i < m_doc->pageCount(); ++i) maxW = qMax(maxW, m_doc->pagePointSize(i).width());
         m_zoom = qMax<qreal>(0.1, (m_scroll->viewport()->width() - 2 * kMargin) / maxW);
+    } else if (m_fitPage) {
+        qreal maxW = 1, maxH = 1;
+        for (int i = 0; i < m_doc->pageCount(); ++i) {
+            maxW = qMax(maxW, m_doc->pagePointSize(i).width());
+            maxH = qMax(maxH, m_doc->pagePointSize(i).height());
+        }
+        m_zoom = qMax<qreal>(0.1, qMin((m_scroll->viewport()->width() - 2 * kMargin) / maxW,
+                                       (m_scroll->viewport()->height() - 2 * kMargin) / maxH));
     }
     m_canvas->layoutPages(m_doc, m_zoom, m_scroll->viewport()->width());
     m_pageBox->setRange(1, qMax(1, m_doc->pageCount()));
@@ -278,6 +337,7 @@ void PdfViewer::setZoom(qreal pixelsPerPoint, bool fitWidth)
 {
     const int page = currentPage();
     m_fitWidth = fitWidth;
+    m_fitPage = false;
     m_zoom = qBound<qreal>(0.15, pixelsPerPoint, 8.0);
     relayout();
     scrollToPage(page);
@@ -303,6 +363,12 @@ void PdfViewer::updatePageLabel()
 {
     QSignalBlocker block(m_pageBox);
     m_pageBox->setValue(currentPage() + 1);
+    if (!isLoaded()) { m_sizeLabel->clear(); return; }
+    const QSizeF pt = m_doc->pagePointSize(currentPage());
+    const bool inches = Prefs::text(Prefs::PdfUnit) == "in";
+    const qreal f = inches ? 1.0 / 72.0 : 2.54 / 72.0;
+    m_sizeLabel->setText(QString("%1 × %2 %3").arg(pt.width() * f, 0, 'f', 1).arg(pt.height() * f, 0, 'f', 1)
+                             .arg(inches ? "in" : "cm"));
 }
 
 // ---------------------------------------------------------------------------
@@ -323,13 +389,13 @@ static QHash<QString, QString> parseSynctex(const QString &out)
 
 static QString runSynctex(const QStringList &args, QString *error)
 {
-    const QString synctex = SettingsDialog::findProgram("synctex");
+    const QString synctex = Prefs::findProgram("synctex");
     if (synctex.isEmpty()) {
-        *error = QObject::tr("The synctex program was not found (it comes with MacTeX). Check Options > Settings.");
+        *error = QObject::tr("The synctex program was not found (it comes with MacTeX). Check MasterTex > Preferences > Build.");
         return {};
     }
     QProcess p;
-    p.setProcessEnvironment(SettingsDialog::environment());
+    p.setProcessEnvironment(Prefs::environment());
     p.start(synctex, args);
     if (!p.waitForFinished(8000)) {
         *error = QObject::tr("synctex did not answer.");

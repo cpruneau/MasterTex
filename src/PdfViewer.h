@@ -5,6 +5,7 @@
 //  - Cmd-click (or double-click) in the PDF opens the matching source line, and
 //  - "Show in PDF" from the editor scrolls here and highlights the spot.
 
+#include <QDateTime>
 #include <QHash>
 #include <QImage>
 #include <QPointer>
@@ -33,6 +34,9 @@ public:
 
     // Source -> PDF: scrolls to and highlights the place for that line.
     bool forwardSearch(const QString &texFile, int line, int column);
+    void showFirstPage() { scrollToPage(0); }
+    // Scale mode, page border and shadow, file watching (Preferences > Internal PDF Viewer).
+    void applyPreferences();
 
 signals:
     void sourceRequested(const QString &file, int line);
@@ -59,6 +63,12 @@ private:
     QSpinBox *m_pageBox;
     QLabel *m_pageCount;
     QLabel *m_zoomLabel;
+    QLabel *m_sizeLabel;
+    QTimer m_watch;            // reloads the PDF when it changes on disk
+    QDateTime m_loadedMtime;
     bool m_fitWidth = true;
+    bool m_fitPage = false;
+    bool m_border = false;
+    bool m_shadow = true;
     qreal m_zoom = 1.0;   // pixels per PDF point
 };

@@ -45,7 +45,7 @@
 <p>Before running, MasterTex saves every open file. It always compiles the <strong>book</strong>, wherever the cursor is. If no project is open, it uses the current file when it has <code>\documentclass</code>, or the master named in a <code>% !TEX root = …</code> line near the top of the file.</p>
 <p>By default latexmk is run with</p>
 <pre><code>latexmk -pdf -synctex=1 -interaction=nonstopmode -file-line-error book.tex</code></pre>
-<p>Change the program and its arguments in <span class="menu">Options › Settings…</span>. Keep <code>-synctex=1</code> if you use the PDF pane's jumps.</p>
+<p>Change the program and its arguments in <span class="menu">MasterTex › Preferences… › Build</span>. Keep <code>-synctex=1</code> if you use the PDF pane's jumps.</p>
 <p>Only one program runs at a time: if something is already running, wait or press Stop.</p>
 
 <h3 id="errors-and-warnings">Errors and warnings</h3>
@@ -72,16 +72,21 @@
 </ul>
 <p>This uses the <code>synctex</code> program from MacTeX and needs the PDF to have been compiled with <code>-synctex=1</code> (the default). If a line you just changed has no position yet, compile again.</p>
 
-<h2 id="settings">Settings</h2>
-<p><span class="menu">Options › Settings…</span></p>
+<h2 id="settings">Preferences</h2>
+<p><span class="menu">MasterTex › Preferences…</span> <kbd>⌘,</kbd>. <strong>OK</strong> or <strong>Apply</strong> takes effect at once in every window; <strong>Restore Defaults</strong> resets the tab shown. Settings marked <em>Not active yet</em> are stored for features still to come.</p>
 <div class="tablewrap"><table>
-<tr><th>Setting</th><th>Meaning</th></tr>
-<tr><td>Build program</td><td class="wrap">The program run by Compile, normally <code>latexmk</code>.</td></tr>
-<tr><td>Arguments</td><td class="wrap">Its arguments; default <code>-pdf -synctex=1 -interaction=nonstopmode -file-line-error</code>. Use e.g. <code>-xelatex</code> or <code>-lualatex</code> instead of <code>-pdf</code> to change engine.</td></tr>
-<tr><td>Extra search path</td><td class="wrap">Folders searched for TeX programs, separated by colons. Default: <code>/Library/TeX/texbin:/opt/homebrew/bin:/usr/local/bin</code>. Apps started from the Dock don't see your shell's <code>PATH</code>, so this is where MasterTex finds MacTeX.</td></tr>
-<tr><td>Editor font size</td><td class="wrap">The starting text size of the editor.</td></tr>
+<tr><th>Tab</th><th>What it sets</th></tr>
+<tr><td>General</td><td class="wrap">Style of the windows and color scheme of the editor (Default follows macOS light/dark, Classic, Light, Dark); icon theme and toolbar icon size; font and size (9–16 pt) of menus and dialogs; language (after a restart); sanity check on startup; updates (not active yet).</td></tr>
+<tr><td>Shortcuts</td><td class="wrap">Every menu command with its default shortcut, its current shortcut and an alternative. Select a command and press the new keys. Keys used twice are shown in red. Changed commands are bold. Shortcut sets can be exported and imported.</td></tr>
+<tr><td>Editor</td><td class="wrap">Font family (monospace fonts only, if you like) and size; default encoding; live LaTeX analysis; marking of invisible and look-alike characters (no-break spaces, zero-width spaces …); indentation with spaces; tabs to spaces and trailing-whitespace removal on save; TeX quotes for <code>"</code>; line numbers (none, all, every 5th or 10th line); folding and the folding gutter.</td></tr>
+<tr><td>Syntax Highlighting</td><td class="wrap">Font and size of highlighted text; color, bold and italic of each element (comments, keywords, math delimiters and text, alignment characters, verbatim, pictures …) for each color scheme.</td></tr>
+<tr><td>Completion</td><td class="wrap">Closing math delimiters typed for you (<code>$…$</code>, <code>\(…\)</code>, <code>\[…\]</code>). Command completion and tooltips: not active yet.</td></tr>
+<tr><td>Language Checking</td><td class="wrap">What <span class="menu">Tools › Find Repetitions</span> looks for: repetitions within a sentence or in the next sentence, and a list of undesirable words. Dictionaries, thesaurus, AI assistant and ignored rules: not active yet.</td></tr>
+<tr><td>Internal PDF Viewer</td><td class="wrap">Internal or external viewer (and which app); refresh after each build, and how (keep the page, first page, or the place being edited); watching the PDF for changes; auto-recompile on save; initial scale (actual size, fit width, fit page, 1 pixel per point) with a scaling factor; page size in cm or inches; page border and shadow. Magnifier, laser pointer and auto-hiding toolbars: not active yet.</td></tr>
+<tr><td>SVN/GIT</td><td class="wrap">Version control system, server, user name, password and passkey (not active yet).</td></tr>
+<tr><td>Build</td><td class="wrap">The program run by Compile (normally <code>latexmk</code>), its arguments (default <code>-pdf -synctex=1 -interaction=nonstopmode -file-line-error</code>; use e.g. <code>-xelatex</code> or <code>-lualatex</code> instead of <code>-pdf</code> to change engine), and the extra search path for TeX programs (default <code>/Library/TeX/texbin:/opt/homebrew/bin:/usr/local/bin</code>; apps started from the Dock don't see your shell's <code>PATH</code>).</td></tr>
 </table></div>
-<p><span class="menu">MasterTex › Preferences…</span> <kbd>⌘,</kbd> is reserved for future settings such as line endings and encoding.</p>
+<div class="note"><p>Passwords and API keys are kept in the macOS Keychain, never in the preferences file. Everything else is stored in the MasterTex preferences file in <code>~/Library/Preferences</code>.</p></div>
 
 <footer class="pager"><a class="prev" href="book-tools.html">← Book-wide tools</a><a class="next" href="menus.html">Menu reference →</a></footer>
 </main>

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Preferences.h"
 #include "Project.h"
 
 #include <QApplication>
@@ -58,6 +59,10 @@ int main(int argc, char *argv[])
 
     if (parser.isSet(dump))
         return dumpProject(parser.value(dump));
+
+    // Preferences: language, style, color scheme, fonts, icons.
+    Prefs::installTranslators(app);
+    Prefs::applyToApplication();
 
     const QStringList args = parser.positionalArguments();
     MainWindow::newWindow(args.isEmpty() ? QString() : QFileInfo(args.first()).absoluteFilePath());

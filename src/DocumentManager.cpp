@@ -1,5 +1,7 @@
 #include "DocumentManager.h"
 
+#include "Preferences.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -8,6 +10,9 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStringDecoder>
+#include <QStringEncoder>
+#include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 
 DocumentManager *DocumentManager::instance()
@@ -30,37 +35,104 @@ QString DocumentManager::normalize(const QString &path)
     return canon.isEmpty() ? QDir::cleanPath(fi.absoluteFilePath()) : canon;
 }
 
-bool DocumentManager::readFile(const QString &path, QString *text, QString *error)
+bool DocumentManager::readFile(const QString &path, QString *text, QString *error, QString *encoding)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         if (error) *error = f.errorString();
         return false;
     }
-    QByteArray bytes = f.readAll();
+    const QByteArray bytes = f.readAll();
+    // A byte-order mark decides; otherwise UTF-8 when the bytes are valid UTF-8,
+    // else the default encoding from the Preferences (Latin-1 if that is UTF-8).
+    if (auto bom = QStringConverter::encodingForData(bytes)) {
+        QStringDecoder dec(*bom);
+        *text = dec(bytes);
+        if (encoding) *encoding = QStringConverter::nameForEncoding(*bom);
+        return true;
+    }
     auto toUtf16 = QStringDecoder(QStringDecoder::Utf8);
     QString decoded = toUtf16(bytes);
+    QString used = "UTF-8";
     if (toUtf16.hasError()) {
-        // Not valid UTF-8: fall back to Latin-1 so nothing is lost.
-        decoded = QString::fromLatin1(bytes);
+        used = Prefs::text(Prefs::Encoding);
+        auto enc = QStringConverter::encodingForName(used.toLatin1().constData());
+        if (!enc || *enc == QStringConverter::Utf8) {
+            enc = QStringConverter::Latin1;
+            used = "ISO-8859-1";
+        }
+        QStringDecoder dec(*enc);
+        decoded = dec(bytes);
     }
     *text = decoded;
+    if (encoding) *encoding = used;
     return true;
 }
 
-bool DocumentManager::writeFile(const QString &path, const QString &text, QString *error)
+bool DocumentManager::writeFile(const QString &path, const QString &text, QString *error, const QString &encoding)
 {
     QSaveFile f(path);   // writes to a temp file, then atomically renames
     if (!f.open(QIODevice::WriteOnly)) {
         if (error) *error = f.errorString();
         return false;
     }
-    f.write(text.toUtf8());
+    auto enc = QStringConverter::encodingForName(encoding.toLatin1().constData());
+    QStringEncoder encoder(enc ? *enc : QStringConverter::Utf8);
+    const QByteArray bytes = encoder(text);
+    if (encoder.hasError()) {
+        if (error) *error = tr("Some characters cannot be written in %1. Choose UTF-8 (Preferences > Editor) "
+                               "or remove those characters.").arg(encoding);
+        f.cancelWriting();
+        return false;
+    }
+    f.write(bytes);
     if (!f.commit()) {
         if (error) *error = f.errorString();
         return false;
     }
     return true;
+}
+
+QString DocumentManager::encodingOf(const QTextDocument *doc)
+{
+    const QString e = doc->property("mtEncoding").toString();
+    return e.isEmpty() ? Prefs::text(Prefs::Encoding) : e;
+}
+
+void DocumentManager::cleanWhitespace(QTextDocument *doc)
+{
+    const bool strip = Prefs::flag(Prefs::StripTrailing);
+    const bool tabs = Prefs::flag(Prefs::TabsToSpaces);
+    if (!strip && !tabs) return;
+    const int width = qBound(1, Prefs::number(Prefs::IndentWidth), 16);
+    QTextCursor c(doc);
+    bool started = false;
+    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+        const QString line = b.text();
+        QString out = line;
+        if (tabs && out.contains('\t')) {
+            QString expanded;
+            for (const QChar ch : out) {
+                if (ch == '\t') expanded += QString(width - expanded.size() % width, ' ');
+                else expanded += ch;
+            }
+            out = expanded;
+        }
+        if (strip) {
+            int n = int(out.size());
+            while (n > 0 && out[n - 1].isSpace()) --n;
+            out.truncate(n);
+        }
+        if (out == line) continue;
+        if (!started) { c.beginEditBlock(); started = true; }
+        // Replace only what changed, so cursors elsewhere on the line stay put.
+        int head = 0;
+        while (head < out.size() && head < line.size() && out[head] == line[head]) ++head;
+        c.setPosition(b.position() + head);
+        c.setPosition(b.position() + int(line.size()), QTextCursor::KeepAnchor);
+        c.insertText(out.mid(head));
+    }
+    if (started) c.endEditBlock();
 }
 
 QTextDocument *DocumentManager::acquire(const QString &path, QString *error)
@@ -71,13 +143,14 @@ QTextDocument *DocumentManager::acquire(const QString &path, QString *error)
         it->refs++;
         return it->doc;
     }
-    QString text;
-    if (!readFile(key, &text, error))
+    QString text, encoding;
+    if (!readFile(key, &text, error, &encoding))
         return nullptr;
 
     auto *doc = new QTextDocument(this);
     doc->setDocumentLayout(new QPlainTextDocumentLayout(doc));
     doc->setPlainText(text);
+    doc->setProperty("mtEncoding", encoding);
     doc->setModified(false);
     doc->clearUndoRedoStacks();
 
@@ -128,7 +201,8 @@ bool DocumentManager::save(QTextDocument *doc, QString *error)
     const QString path = m_paths.value(doc);
     if (path.isEmpty())
         return false;
-    if (!writeFile(path, doc->toPlainText(), error))
+    cleanWhitespace(doc);
+    if (!writeFile(path, doc->toPlainText(), error, encodingOf(doc)))
         return false;
     doc->setModified(false);
     discardAutosave(path);
@@ -139,7 +213,8 @@ bool DocumentManager::save(QTextDocument *doc, QString *error)
 bool DocumentManager::saveAs(QTextDocument *doc, const QString &newPath, QString *error)
 {
     const QString oldKey = m_paths.value(doc);
-    if (!writeFile(newPath, doc->toPlainText(), error))
+    cleanWhitespace(doc);
+    if (!writeFile(newPath, doc->toPlainText(), error, encodingOf(doc)))
         return false;
     const QString newKey = normalize(newPath);
     Entry e = m_entries.take(oldKey);
@@ -196,9 +271,10 @@ bool DocumentManager::reloadFromDisk(const QString &path)
 {
     QTextDocument *doc = find(path);
     if (!doc) return false;
-    QString text;
-    if (!readFile(m_paths.value(doc), &text, nullptr)) return false;
+    QString text, encoding;
+    if (!readFile(m_paths.value(doc), &text, nullptr, &encoding)) return false;
     doc->setPlainText(text);
+    doc->setProperty("mtEncoding", encoding);
     doc->setModified(false);
     discardAutosave(m_paths.value(doc));
     emit documentSaved(m_paths.value(doc));

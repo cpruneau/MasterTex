@@ -1,4 +1,5 @@
 #include "Project.h"
+#include "Preferences.h"
 #include "DocumentManager.h"
 
 #include <QDir>
@@ -44,6 +45,8 @@ Project::Project(const QString &masterFile) : m_master(masterFile)
 
     auto *docs = DocumentManager::instance();
     connect(docs, &DocumentManager::documentTextChanged, this, [this](const QString &path) {
+        // Preferences > Editor > LaTeX analysis live; otherwise the project is analysed on save.
+        if (!Prefs::flag(Prefs::LiveAnalysis)) return;
         if (containsFile(path) || path.endsWith(".bib"))
             scheduleReparse();
     });

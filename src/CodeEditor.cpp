@@ -1,5 +1,6 @@
 #include "CodeEditor.h"
 #include "DocumentManager.h"
+#include "Preferences.h"
 
 #include <QFontDatabase>
 #include <QMouseEvent>
@@ -323,15 +324,14 @@ CodeEditor::CodeEditor(QTextDocument *doc, QWidget *parent) : QPlainTextEdit(par
     trackChanges(doc);
     m_lineNumbers = new LineNumberArea(this);
 
-    QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    f.setPointSize(QSettings().value("editor/fontSize", 13).toInt());
-    setFont(f);
-    setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
     setLineWrapMode(QPlainTextEdit::WidgetWidth);
 
     connect(this, &QPlainTextEdit::blockCountChanged, this, &CodeEditor::updateLineNumberAreaWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &CodeEditor::updateLineNumberArea);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &CodeEditor::refreshExtraSelections);
+    connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
+        if (m_lineNumberEvery > 1) m_lineNumbers->update();   // the current line always shows its number
+    });
     // The cursor sent into a folded region (Go to Line, Find, a bookmark, the
     // Structure pane, the PDF …) opens the fold.
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
@@ -347,8 +347,52 @@ CodeEditor::CodeEditor(QTextDocument *doc, QWidget *parent) : QPlainTextEdit(par
         fs->views << m_lineNumbers << viewport();
         fs->editors << this;
     }
-    updateLineNumberAreaWidth();
+    applyPreferences();
+    connect(Preferences::instance(), &Preferences::changed, this, &CodeEditor::applyPreferences);
     refreshExtraSelections();
+}
+
+void CodeEditor::applyPreferences()
+{
+    setFont(Prefs::editorFont());
+
+    // Colors of the chosen color scheme
+    const QString pal = Prefs::effectivePalette();
+    const QColor bg = Prefs::syntaxColor(pal, "background");
+    const QColor fg = Prefs::syntaxColor(pal, "normal");
+    QPalette p = palette();
+    p.setColor(QPalette::Base, bg);
+    p.setColor(QPalette::Text, fg);
+    // gutter: the background shifted a little toward the text color
+    auto mix = [](const QColor &a, const QColor &b, qreal t) {
+        return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t, a.greenF() * (1 - t) + b.greenF() * t,
+                                a.blueF() * (1 - t) + b.blueF() * t);
+    };
+    p.setColor(QPalette::AlternateBase, mix(bg, fg, 0.05));
+    p.setColor(QPalette::PlaceholderText, mix(bg, fg, 0.45));
+    setPalette(p);
+
+    const QString numbers = Prefs::text(Prefs::LineNumbers);
+    m_lineNumberEvery = numbers == "none" ? 0 : numbers == "all" ? 1 : qMax(1, numbers.toInt());
+    m_allowFold = Prefs::flag(Prefs::AllowFolding);
+    m_foldGutter = Prefs::flag(Prefs::FoldingGutter);
+    m_indentSpaces = Prefs::flag(Prefs::IndentSpaces);
+    m_indentWidth = qBound(1, Prefs::number(Prefs::IndentWidth), 16);
+    m_texQuotes = Prefs::flag(Prefs::TexQuotes);
+    m_autoMath = Prefs::flag(Prefs::AutoMathDelims);
+    if (!m_allowFold && !FoldState::of(document())->folded.isEmpty()) unfoldAll();
+
+    updateTabStops();
+    updateLineNumberAreaWidth();
+    QResizeEvent re(size(), size());
+    resizeEvent(&re);
+    m_lineNumbers->update();
+    viewport()->update();
+}
+
+void CodeEditor::updateTabStops()
+{
+    setTabStopDistance(fontMetrics().horizontalAdvance(' ') * m_indentWidth);
 }
 
 QString CodeEditor::filePath() const
@@ -361,7 +405,7 @@ void CodeEditor::setEditorFontSize(int pt)
     QFont f = font();
     f.setPointSize(pt);
     setFont(f);
-    setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    updateTabStops();
     updateLineNumberAreaWidth();
 }
 
@@ -373,12 +417,13 @@ int CodeEditor::lineNumberAreaWidth() const
     int digits = 1;
     int max = qMax(1, blockCount());
     while (max >= 10) { max /= 10; ++digits; }
-    return kGutterMarks + 8 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * qMax(3, digits)
-           + foldColumnWidth();
+    const int numbers = m_lineNumberEvery > 0 ? 8 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * qMax(3, digits) : 2;
+    return kGutterMarks + numbers + foldColumnWidth();
 }
 
 int CodeEditor::foldColumnWidth() const
 {
+    if (!m_allowFold || !m_foldGutter) return 0;
     return qMax(12, fontMetrics().height() * 4 / 5);
 }
 
@@ -452,6 +497,7 @@ void CodeEditor::handleKey(QKeyEvent *e)
         clearHighlights();
         return;
     }
+    if (insertSmartText(e)) return;
     // Keep indentation on Enter
     if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
         const QString line = textCursor().block().text();
@@ -462,6 +508,60 @@ void CodeEditor::handleKey(QKeyEvent *e)
         return;
     }
     QPlainTextEdit::keyPressEvent(e);
+}
+
+// Typing helpers from the Preferences. Returns true when the key was handled.
+bool CodeEditor::insertSmartText(QKeyEvent *e)
+{
+    const Qt::KeyboardModifiers mods = e->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier);
+    if (mods != Qt::NoModifier) return false;
+    QTextCursor c = textCursor();
+    const QString line = c.block().text();
+    const int col = c.positionInBlock();
+    const QChar prev = col > 0 ? line[col - 1] : QChar();
+    const QChar next = col < line.size() ? line[col] : QChar();
+    const bool afterBackslash = prev == '\\' && !(col > 1 && line[col - 2] == '\\');
+
+    // Tab: spaces up to the next tab stop
+    if (e->key() == Qt::Key_Tab && m_indentSpaces && !c.hasSelection()) {
+        const int n = m_indentWidth - (col % m_indentWidth);
+        c.insertText(QString(n, ' '));
+        setTextCursor(c);
+        return true;
+    }
+    const QString t = e->text();
+    if (t.size() != 1) return false;
+
+    // " -> `` at the start of a word, '' at its end
+    if (m_texQuotes && t == "\"" && !afterBackslash) {
+        const bool opening = prev.isNull() || prev.isSpace() || QString("([{~").contains(prev);
+        c.insertText(opening ? "``" : "''");
+        setTextCursor(c);
+        return true;
+    }
+    if (!m_autoMath || c.hasSelection()) return false;
+    if (t == "$" && !afterBackslash) {
+        if (next == '$') {   // step over the closing $
+            c.movePosition(QTextCursor::NextCharacter);
+            setTextCursor(c);
+            return true;
+        }
+        c.insertText("$$");
+        c.movePosition(QTextCursor::PreviousCharacter);
+        setTextCursor(c);
+        return true;
+    }
+    if ((t == "(" || t == "[") && afterBackslash) {
+        c.beginEditBlock();
+        c.insertText(t);
+        const int keep = c.position();
+        c.insertText(t == "(" ? "\\)" : "\\]");
+        c.setPosition(keep);
+        c.endEditBlock();
+        setTextCursor(c);
+        return true;
+    }
+    return false;
 }
 
 void CodeEditor::mousePressEvent(QMouseEvent *e)
@@ -522,10 +622,13 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
                 painter.drawText(r, Qt::AlignCenter, QString::number(bm));
                 painter.setFont(normal);
             }
-            painter.setPen(pal.color(QPalette::PlaceholderText));
-            painter.drawText(kGutterMarks, top, m_lineNumbers->width() - kGutterMarks - foldW - 4, h, Qt::AlignRight,
-                             QString::number(line));
-            if (fs->info.regions.contains(number)) {
+            const bool isCurrent = number == textCursor().blockNumber();
+            if (m_lineNumberEvery > 0 && (m_lineNumberEvery == 1 || line % m_lineNumberEvery == 0 || isCurrent)) {
+                painter.setPen(pal.color(QPalette::PlaceholderText));
+                painter.drawText(kGutterMarks, top, m_lineNumbers->width() - kGutterMarks - foldW - 4, h, Qt::AlignRight,
+                                 QString::number(line));
+            }
+            if (foldW > 0 && fs->info.regions.contains(number)) {
                 const bool closed = fs->isFolded(number);
                 const qreal cy = top + h / 2.0;
                 QPolygonF tri;
@@ -547,7 +650,7 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
 
 void CodeEditor::gutterPressed(QMouseEvent *e)
 {
-    if (e->button() != Qt::LeftButton) return;
+    if (e->button() != Qt::LeftButton || foldColumnWidth() == 0) return;
     if (e->position().x() < m_lineNumbers->width() - foldColumnWidth() - 2) return;
     const qreal y = e->position().y();
     for (QTextBlock b = firstVisibleBlock(); b.isValid(); b = b.next()) {
@@ -578,6 +681,7 @@ void CodeEditor::gutterPressed(QMouseEvent *e)
 
 void CodeEditor::toggleFold()
 {
+    if (!m_allowFold) return;
     FoldState *fs = FoldState::of(document());
     fs->ensureFresh();
     const int cur = textCursor().blockNumber();
@@ -607,6 +711,7 @@ void CodeEditor::toggleFold()
 
 void CodeEditor::foldAll()
 {
+    if (!m_allowFold) return;
     FoldState *fs = FoldState::of(document());
     fs->ensureFresh();
     fs->folded.clear();
