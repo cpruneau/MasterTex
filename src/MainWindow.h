@@ -14,6 +14,8 @@ class ReplaceAllDialog;
 namespace Restructure { struct Plan; }
 class Project;
 class StructurePanel;
+class ReviewPane;
+class QSplitter;
 class SymbolPanel;
 class QAction;
 class QToolButton;
@@ -54,6 +56,9 @@ private:
     void createMathMenu();
     void createToolsMenu();
     void createOtherMenus();
+    void createVcsMenu(QMenu *menu);       // Tools > Version Control
+    void createReviewActions();            // Review menu and toolbar
+    void updateReviewState();              // Track Changes check mark and status for the current file
     void createToolBars();
     void createDocks();
     void updateTitle();
@@ -133,6 +138,10 @@ private:
     // build output
     void parseBuildLog();
 
+    ReviewPane *m_review = nullptr;
+    QSplitter *m_centerSplit = nullptr;
+    QLabel *m_trackLabel = nullptr;
+    QMetaObject::Connection m_trackConn;
     QPointer<Project> m_project;
     QTabWidget *m_tabs = nullptr;
     StructurePanel *m_structure = nullptr;

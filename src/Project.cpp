@@ -29,6 +29,13 @@ Project *Project::acquire(const QString &masterFile)
     return p;
 }
 
+Project *Project::forFile(const QString &path)
+{
+    for (Project *p : registry())
+        if (p->containsFile(path) || p->m_master == path) return p;
+    return nullptr;
+}
+
 void Project::release(Project *p)
 {
     if (!p || --p->m_refs > 0)

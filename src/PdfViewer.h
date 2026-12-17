@@ -4,6 +4,9 @@
 // when the PDF is rebuilt, and talks to the `synctex` tool so that
 //  - Cmd-click (or double-click) in the PDF opens the matching source line, and
 //  - "Show in PDF" from the editor scrolls here and highlights the spot.
+// Tools (Preferences > Internal PDF Viewer > Tools): press and hold on a page
+// for the magnifier; the ● button turns the mouse into a laser pointer; the
+// toolbar can hide itself until the mouse comes near the top of the pane.
 
 #include <QDateTime>
 #include <QHash>
@@ -17,6 +20,7 @@ class QScrollArea;
 class QLabel;
 class QSpinBox;
 class QBuffer;
+class QToolButton;
 
 class PdfCanvas;
 
@@ -44,6 +48,7 @@ signals:
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
+    void resizeEvent(QResizeEvent *e) override;
 
 private:
     friend class PdfCanvas;
@@ -53,6 +58,9 @@ private:
     void scrollToPage(int page, qreal yPoints = 0);
     int currentPage() const;
     void updatePageLabel();
+    void setLaser(bool on);
+    void mouseNearTop(int y);     // auto-hiding toolbar
+    void placeBar();
 
     QPdfDocument *m_doc;
     QBuffer *m_buffer = nullptr;
@@ -60,6 +68,10 @@ private:
     QString m_path;
     QScrollArea *m_scroll;
     PdfCanvas *m_canvas;
+    QWidget *m_bar = nullptr;
+    QToolButton *m_laserButton = nullptr;
+    QTimer m_hideBar;
+    bool m_autoHide = false;
     QSpinBox *m_pageBox;
     QLabel *m_pageCount;
     QLabel *m_zoomLabel;

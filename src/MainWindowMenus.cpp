@@ -12,6 +12,10 @@
 #include "Project.h"
 #include "Preferences.h"
 #include "SymbolPanel.h"
+#include "Review.h"
+#include "ReviewPane.h"
+#include "Spelling.h"
+#include "Vcs.h"
 #include "Wizards.h"
 
 #include <QAction>
@@ -21,11 +25,16 @@
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QInputDialog>
+#include <QLabel>
+#include <QSettings>
+#include <QSignalBlocker>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QPointer>
+#include <QTextCursor>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStatusBar>
@@ -87,6 +96,7 @@ QMenu *MainWindow::snippetMenu(QMenu *parent, const QString &title, const Snippe
 
 void MainWindow::createMenus()
 {
+    createReviewActions();
     createFileMenu();
     createEditMenu();
     createLatexMenu();
@@ -175,8 +185,8 @@ void MainWindow::createEditMenu()
     };
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));
-    edit->addAction(act(tr("&Undo"), QKeySequence::Undo, ed([](CodeEditor *e) { e->undo(); })));
-    edit->addAction(act(tr("&Redo"), QKeySequence::Redo, ed([](CodeEditor *e) { e->redo(); })));
+    edit->addAction(act(tr("&Undo"), QKeySequence::Undo, ed([](CodeEditor *e) { e->undoEdit(); })));
+    edit->addAction(act(tr("&Redo"), QKeySequence::Redo, ed([](CodeEditor *e) { e->redoEdit(); })));
     edit->addSeparator();
     edit->addAction(act(tr("Cu&t"), QKeySequence::Cut, ed([](CodeEditor *e) { e->cut(); })));
     edit->addAction(act(tr("&Copy"), QKeySequence::Copy, ed([](CodeEditor *e) { e->copy(); })));
@@ -346,6 +356,7 @@ void MainWindow::createToolsMenu()
     checks->addAction(act(tr("Check Figs"), QKeySequence(), [this]() { showChecks(); m_checks->runCheck(BookTools::CheckKind::Figures); }));
     checks->addSeparator();
     checks->addAction(act(tr("Check / Fix Figure Files…"), QKeySequence(), [this]() { showChecks(); m_checks->runFigureFiles(); }));
+    createVcsMenu(tools->addMenu(tr("Version Control")));
     tools->addSeparator();
     tools->addAction(act(tr("Clean Auxiliary Files"), QKeySequence(), [this]() { cleanBuild(); }));
     tools->addAction(act(tr("Open External Terminal"), QKeySequence(), [this]() { openTerminal(); }));
@@ -369,7 +380,17 @@ void MainWindow::createToolsMenu()
     tools->addAction(markers);
     tools->addSeparator();
     tools->addAction(act(tr("Generate Random Text (Lorem Ipsum)…"), QKeySequence(), [this]() { insert(Dialogs::loremIpsum(this)); }));
-    tools->addAction(tr("Check Spelling — coming in a later milestone"))->setEnabled(false);
+    QAction *spell = act(tr("Check Spelling"), QKeySequence("Ctrl+;"), [this]() {
+        CodeEditor *e = currentEditor();
+        if (!e) return;
+        if (!Prefs::flag(Prefs::CheckSpelling))
+            statusBar()->showMessage(tr("Spelling marks are off: Preferences > Editor > Inline checking > Spelling."), 6000);
+        else if (!e->nextMisspelling())
+            statusBar()->showMessage(tr("No spelling mistakes found."), 4000);
+    });
+    spell->setEnabled(Spelling::available());
+    if (!Spelling::available()) spell->setText(tr("Check Spelling (needs the macOS spell checker)"));
+    tools->addAction(spell);
     tools->addAction(act(tr("Thesaurus"), QKeySequence(), [this]() { thesaurus(); }));
     tools->addAction(act(tr("Find Repetitions"), QKeySequence(), [this]() { findRepetitions(); }));
 }
@@ -661,8 +682,25 @@ void MainWindow::createOtherMenus()
     QMenu *macros = menuBar()->addMenu(tr("Ma&cros"));
     macros->addAction(tr("User macros — coming in a later milestone"))->setEnabled(false);
 
+    // Review: suggested changes and comments
+    QMenu *review = menuBar()->addMenu(tr("&Review"));
+    review->addAction(m_a["reviewTrack"]);
+    review->addSeparator();
+    review->addAction(m_a["reviewPrev"]);
+    review->addAction(m_a["reviewNext"]);
+    review->addSeparator();
+    review->addAction(m_a["reviewAccept"]);
+    review->addAction(m_a["reviewReject"]);
+    review->addAction(m_a["reviewAcceptAll"]);
+    review->addAction(m_a["reviewRejectAll"]);
+    review->addSeparator();
+    review->addAction(m_a["reviewComment"]);
+    review->addAction(m_a["reviewRemoveComment"]);
+
     m_viewMenu = menuBar()->addMenu(tr("&View"));
     for (QDockWidget *d : findChildren<QDockWidget *>()) m_viewMenu->addAction(d->toggleViewAction());
+    m_viewMenu->addSeparator();
+    m_viewMenu->addAction(m_a["reviewPane"]);
     m_viewMenu->addSeparator();
     m_viewMenu->addAction(act(tr("Undock Editor"), QKeySequence("Ctrl+Shift+U"), [this]() {
         CodeEditor *e = currentEditor();
@@ -699,4 +737,174 @@ void MainWindow::createOtherMenus()
     help->addAction(act(tr("Search CTAN Packages"), QKeySequence(), []() {
         QDesktopServices::openUrl(QUrl("https://ctan.org/search"));
     }));
+}
+
+// ---------------------------------------------------------------------------
+// Tools > Version Control (Preferences > SVN/GIT)
+
+void MainWindow::createVcsMenu(QMenu *menu)
+{
+    // The working copy of the project, or of the current file without a project.
+    auto rootFor = [this]() -> QString {
+        QString where = m_project ? m_project->rootDir() : QString();
+        if (where.isEmpty())
+            if (CodeEditor *e = currentEditor()) where = QFileInfo(e->filePath()).absolutePath();
+        if (where.isEmpty()) {
+            statusBar()->showMessage(tr("Open a project or a file first."), 4000);
+            return QString();
+        }
+        const QString root = Vcs::instance()->workingCopy(where);
+        if (root.isEmpty())
+            QMessageBox::information(this, tr("Version Control"),
+                                     tr("%1 is not in a %2 working copy.\n\nUse Tools > Version Control > "
+                                        "Initialize Repository, or choose Git or SVN in Preferences > SVN/GIT.")
+                                         .arg(QDir::toNativeSeparators(where), Vcs::kindName()));
+        return root;
+    };
+    auto report = [this](const QString &what) {
+        return [this, what](const Vcs::Result &r) {
+            const QString out = r.output.trimmed();
+            if (r.ok) {
+                statusBar()->showMessage(what + (out.isEmpty() ? QString() : ": " + out.section('\n', -1)), 6000);
+            } else {
+                QMessageBox::warning(this, tr("Version Control"), what + tr(" failed:\n\n") + out);
+            }
+        };
+    };
+
+    menu->addAction(act(tr("Commit All…"), QKeySequence(), [this, rootFor, report]() {
+        const QString root = rootFor();
+        if (root.isEmpty() || !saveAll()) return;
+        bool ok = false;
+        const QString msg = QInputDialog::getMultiLineText(this, tr("Commit All"),
+                                                           tr("Describe the changes (commit message):"), QString(), &ok);
+        if (!ok) return;
+        statusBar()->showMessage(tr("Committing…"));
+        Vcs::instance()->commitAll(root, msg.trimmed().isEmpty() ? tr("Changes from MasterTex") : msg.trimmed(),
+                                   report(tr("Commit")));
+    }));
+    menu->addAction(act(tr("Update from Server"), QKeySequence(), [this, rootFor, report]() {
+        const QString root = rootFor();
+        if (root.isEmpty()) return;
+        statusBar()->showMessage(tr("Updating from the server…"));
+        Vcs::instance()->update(root, report(tr("Update")));
+    }));
+    menu->addAction(act(tr("Push to Server"), QKeySequence(), [this, rootFor, report]() {
+        const QString root = rootFor();
+        if (root.isEmpty()) return;
+        statusBar()->showMessage(tr("Pushing to the server…"));
+        Vcs::instance()->push(root, report(tr("Push")));
+    }));
+    menu->addSeparator();
+    menu->addAction(act(tr("Show Status"), QKeySequence(), [this, rootFor]() {
+        const QString root = rootFor();
+        if (root.isEmpty()) return;
+        QMessageBox box(QMessageBox::NoIcon, tr("%1 Status").arg(Vcs::kindName()),
+                        QDir::toNativeSeparators(root), QMessageBox::Ok, this);
+        box.setDetailedText(Vcs::instance()->status(root));
+        box.setInformativeText(tr("Click “Show Details…” for the list of changed files."));
+        box.exec();
+    }));
+    menu->addAction(act(tr("File History…"), QKeySequence(), [this]() {
+        CodeEditor *e = currentEditor();
+        if (!e) return;
+        const QString file = e->filePath();
+        if (Vcs::instance()->workingCopy(file).isEmpty()) {
+            statusBar()->showMessage(tr("%1 is not in a %2 working copy.").arg(QFileInfo(file).fileName(), Vcs::kindName()), 5000);
+            return;
+        }
+        QPointer<CodeEditor> editor = e;
+        Vcs::instance()->showHistory(this, file, [editor](const QString &text) {
+            if (!editor) return;
+            QTextCursor c(editor->document());
+            c.select(QTextCursor::Document);
+            c.insertText(text);   // one undo step
+        });
+    }));
+    menu->addSeparator();
+    menu->addAction(act(tr("Initialize Repository…"), QKeySequence(), [this]() {
+        const QString dir = m_project ? m_project->rootDir() : QString();
+        if (dir.isEmpty()) {
+            statusBar()->showMessage(tr("Open a project first."), 4000);
+            return;
+        }
+        if (!Vcs::instance()->workingCopy(dir).isEmpty()) {
+            QMessageBox::information(this, tr("Initialize Repository"), tr("This project is already under version control."));
+            return;
+        }
+        if (QMessageBox::question(this, tr("Initialize Repository"),
+                                  tr("Create a %1 repository in\n%2?").arg(Vcs::kindName(), QDir::toNativeSeparators(dir)))
+            != QMessageBox::Yes)
+            return;
+        QString error;
+        if (Vcs::instance()->init(dir, &error))
+            statusBar()->showMessage(tr("Repository created. Use Commit All… to record the current files."), 6000);
+        else
+            QMessageBox::warning(this, tr("Initialize Repository"), error);
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// Review menu, Review toolbar and View > Review Pane
+
+void MainWindow::createReviewActions()
+{
+    auto *track = act(tr("Track Changes"), QKeySequence("Ctrl+Shift+E"), []() {});
+    track->setCheckable(true);
+    track->setToolTip(tr("Edits to this file become suggestions that can be accepted or rejected"));
+    connect(track, &QAction::triggered, this, [this](bool on) {
+        CodeEditor *e = currentEditor();
+        if (!e) {
+            updateReviewState();
+            return;
+        }
+        Review::Model::of(e->document())->setTracking(on);
+        statusBar()->showMessage(on ? tr("Track Changes is on for %1: edits are suggestions.").arg(QFileInfo(e->filePath()).fileName())
+                                    : tr("Track Changes is off for %1: edits are applied.").arg(QFileInfo(e->filePath()).fileName()),
+                                 5000);
+        if (on && !m_review->isVisible()) m_a["reviewPane"]->setChecked(true);
+    });
+    m_a["reviewTrack"] = track;
+    m_a["reviewPrev"] = act(tr("Previous Change"), QKeySequence("Ctrl+Alt+Shift+Up"), [this]() { m_review->gotoPrevious(); });
+    m_a["reviewNext"] = act(tr("Next Change"), QKeySequence("Ctrl+Alt+Shift+Down"), [this]() { m_review->gotoNext(); });
+    m_a["reviewAccept"] = act(tr("Accept Change"), QKeySequence("Ctrl+Alt+Shift+A"), [this]() { m_review->acceptCurrent(); });
+    m_a["reviewReject"] = act(tr("Reject Change"), QKeySequence("Ctrl+Alt+Shift+X"), [this]() { m_review->rejectCurrent(); });
+    m_a["reviewAcceptAll"] = act(tr("Accept All Changes"), QKeySequence(), [this]() { m_review->acceptAll(); });
+    m_a["reviewRejectAll"] = act(tr("Reject All Changes"), QKeySequence(), [this]() { m_review->rejectAll(); });
+    m_a["reviewComment"] = act(tr("Add Comment…"), QKeySequence("Ctrl+Alt+Shift+C"), [this]() {
+        if (!m_review->isVisible()) m_a["reviewPane"]->setChecked(true);
+        m_review->startComment();
+    });
+    m_a["reviewRemoveComment"] = act(tr("Remove Comment"), QKeySequence(), [this]() { m_review->removeCurrentComment(); });
+    auto *pane = act(tr("Review Pane"), QKeySequence("Ctrl+Alt+Shift+R"), []() {});
+    pane->setCheckable(true);
+    pane->setChecked(m_review->isVisibleTo(this) || QSettings().value("review/paneVisible", false).toBool());
+    connect(pane, &QAction::toggled, this, [this](bool on) {
+        m_review->setVisible(on);
+        QSettings().setValue("review/paneVisible", on);
+    });
+    m_a["reviewPane"] = pane;
+}
+
+void MainWindow::updateReviewState()
+{
+    disconnect(m_trackConn);
+    CodeEditor *e = currentEditor();
+    auto *model = e ? Review::Model::of(e->document()) : nullptr;
+    const bool on = model && model->tracking();
+    if (QAction *a = m_a.value("reviewTrack")) {
+        a->setEnabled(e != nullptr);
+        QSignalBlocker block(a);
+        a->setChecked(on);
+    }
+    if (m_trackLabel) m_trackLabel->setText(on ? tr("Tracking changes") : QString());
+    if (!model) return;
+    m_trackConn = connect(model, &Review::Model::trackingChanged, this, &MainWindow::updateReviewState);
+    // The first time a file with suggestions or comments is shown, show the pane too.
+    QTextDocument *doc = e->document();
+    if (Prefs::flag(Prefs::ReviewAutoShow) && !model->items().isEmpty() && !doc->property("mtReviewShown").toBool()
+        && !m_review->isVisible() && m_a.value("reviewPane")) {
+        doc->setProperty("mtReviewShown", true);
+        m_a["reviewPane"]->setChecked(true);
+    }
 }

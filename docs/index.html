@@ -22,6 +22,7 @@
 <li><a href="window.html">The main window</a></li>
 <li><a href="structure.html">Structure and Files browsers</a></li>
 <li><a href="editing.html">Editing</a></li>
+<li><a href="review.html">Reviewing</a></li>
 <li><a href="restructure.html">Restructuring a book</a></li>
 <li><a href="book-tools.html">Book-wide tools</a></li>
 <li><a href="building.html">Compiling and the PDF</a></li>
@@ -40,6 +41,7 @@
   <li><strong>Finds problems before LaTeX does.</strong> Missing files and images, duplicate labels, references to labels that don't exist, and citations missing from the bibliography are listed in the <a href="window.html#messages-issues-build-log-repetitions">Issues</a> pane as you type.</li>
   <li><strong>Restructures the book.</strong> Drag chapters and sections into a new order, to another part or chapter, or to a different level. MasterTex moves the files and folders, shifts the headings, rewrites every path, and can undo it all exactly. See <a href="restructure.html">Restructuring a book</a>.</li>
   <li><strong>Works across the whole book.</strong> Replace text in every file, rename files with all their references, renumber labels systematically, and check equations, tables, figures and figure files. See <a href="book-tools.html">Book-wide tools</a>.</li>
+  <li><strong>Lets co-authors review.</strong> Edits can be recorded as suggestions, with author and time, and text can be commented on; a review pane shows them beside the text with Accept and Reject. Everything is kept in the <code>.tex</code> files, so it travels with Git. See <a href="review.html">Reviewing</a>.</li>
   <li><strong>Compiles and shows the PDF.</strong> <code>latexmk</code> builds the book; the PDF appears beside the source, and <a href="building.html#jumping-between-source-and-pdf-synctex">SyncTeX</a> jumps both ways between them.</li>
   <li><strong>Keeps your work safe.</strong> Saves are atomic and unsaved changes are autosaved every minute. Every book-wide change is journaled so it can be undone.</li>
 </ul>
@@ -61,7 +63,7 @@
 <h2 id="conventions-in-this-manual">Conventions in this manual</h2>
 <p>MasterTex runs on macOS. Shortcuts use the Mac key symbols: <kbd>⌘</kbd> Command, <kbd>⌥</kbd> Option, <kbd>⇧</kbd> Shift and <kbd>⌃</kbd> Control. Menu commands are written as <span class="menu">Tools › Compile</span>.</p>
 <p>The <em>book</em> or <em>project</em> is everything that hangs from one master file: the <code>.tex</code> file with <code>\documentclass</code>, and every file it includes, directly or indirectly.</p>
-<div class="note"><p>Some menu items are placeholders for features still to come: spell checking, user commands and user macros. Preferences for those features can already be set; they are marked “Not active yet”. They appear greyed out or empty.</p></div>
+<div class="note"><p>Some menu items are placeholders for features still to come: user commands and user macros. A few preferences are stored for features still to come (updates, grammar checking, the AI assistant); they are marked “Not active yet”.</p></div>
 
 <footer class="pager"><span></span><a class="next" href="getting-started.html">Getting started →</a></footer>
 </main>

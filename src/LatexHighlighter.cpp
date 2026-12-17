@@ -1,10 +1,20 @@
 #include "LatexHighlighter.h"
 
+#include "DocumentManager.h"
+#include "InlineChecks.h"
+#include "LatexCommands.h"
 #include "Preferences.h"
+#include "Project.h"
+#include "Review.h"
+#include "Spelling.h"
 
+#include <QFileInfo>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <algorithm>
+#include <functional>
 
 namespace {
 
@@ -69,8 +79,132 @@ int findComment(const QString &text, int from, int to)
 LatexHighlighter::LatexHighlighter(QTextDocument *doc) : QSyntaxHighlighter(doc)
 {
     registry().append(this);
+    // Syntax marks come from a whole-document pass after each pause in typing.
+    connect(SyntaxCheck::of(doc), &SyntaxCheck::blocksChanged, this, [this](const QSet<int> &numbers) {
+        QList<QTextBlock> blocks;
+        for (int n : numbers) blocks << document()->findBlockByNumber(n);
+        rehighlightQuietly(blocks);
+    });
+    // Package lookups finish in the background.
+    connect(PackageCheck::instance(), &PackageCheck::updated, this, [this]() {
+        if (!m_checkPackages) return;
+        QList<QTextBlock> blocks;
+        for (QTextBlock b = document()->begin(); b.isValid(); b = b.next())
+            if (b.text().contains("usepackage") || b.text().contains("RequirePackage")) blocks << b;
+        rehighlightQuietly(blocks);
+    });
+    // Suggested changes and comments (Review)
+    connect(Review::Model::of(doc), &Review::Model::changed, this, &LatexHighlighter::reviewChanged);
     reloadFormats();
     connect(Preferences::instance(), &Preferences::changed, this, &LatexHighlighter::reloadFormats);
+}
+
+// Which lines carry review marks, and how, relative to the line: re-highlight
+// only the lines where that changed.
+void LatexHighlighter::reviewChanged()
+{
+    auto *model = Review::Model::find(document());
+    if (!model) return;
+    QHash<int, QString> now;
+    const auto &items = model->items();
+    for (int i = 0; i < items.size(); ++i) {
+        const Review::Item &it = items[i];
+        QTextBlock b = document()->findBlock(it.ls);
+        const QTextBlock last = document()->findBlock(qMax(it.ls, it.re - 1));
+        for (; b.isValid(); b = b.next()) {
+            const int p = b.position();
+            now[b.blockNumber()] += QString("%1:%2:%3:%4:%5:%6:%7;").arg(i).arg(it.ls - p).arg(it.ms - p).arg(it.rs - p)
+                                        .arg(it.re - p).arg(it.valid).arg(it.author);
+            if (b == last) break;
+        }
+    }
+    QList<QTextBlock> blocks;
+    for (auto it = now.cbegin(); it != now.cend(); ++it)
+        if (m_reviewBlocks.value(it.key()) != *it) blocks << document()->findBlockByNumber(it.key());
+    for (auto it = m_reviewBlocks.cbegin(); it != m_reviewBlocks.cend(); ++it)
+        if (!now.contains(it.key())) blocks << document()->findBlockByNumber(it.key());
+    m_reviewBlocks = now;
+    rehighlightQuietly(blocks);
+}
+
+LatexHighlighter *LatexHighlighter::of(QTextDocument *doc)
+{
+    return doc ? doc->findChild<LatexHighlighter *>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
+}
+
+void LatexHighlighter::rehighlightQuietly(const QList<QTextBlock> &blocks)
+{
+    QTextDocument *d = document();
+    if (!d || blocks.isEmpty()) return;
+    const bool was = d->property("mtQuiet").toBool();
+    d->setProperty("mtQuiet", true);
+    for (const QTextBlock &b : blocks)
+        if (b.isValid()) rehighlightBlock(b);
+    d->setProperty("mtQuiet", was);
+}
+
+void LatexHighlighter::rehighlightAllQuietly()
+{
+    QTextDocument *d = document();
+    if (!d) return;
+    const bool was = d->property("mtQuiet").toBool();
+    d->setProperty("mtQuiet", true);
+    rehighlight();
+    d->setProperty("mtQuiet", was);
+}
+
+void LatexHighlighter::rehighlightWord(const QString &word)
+{
+    auto &r = registry();
+    r.removeAll(nullptr);
+    for (const auto &h : r) {
+        QList<QTextBlock> blocks;
+        for (QTextBlock b = h->document()->begin(); b.isValid(); b = b.next())
+            if (b.text().contains(word)) blocks << b;
+        h->rehighlightQuietly(blocks);
+    }
+}
+
+void LatexHighlighter::refreshProjectChecks(Project *project)
+{
+    if (!project) return;
+    // Only re-highlight when the set of labels or bibliography keys changed.
+    static QHash<Project *, size_t> signatures;
+    const ProjectData &d = project->data();
+    QStringList parts;
+    for (auto it = d.labels.cbegin(); it != d.labels.cend(); ++it) parts << (it.key() + (it->size() > 1 ? "*" : ""));
+    parts << "|";
+    for (auto it = d.bibKeys.cbegin(); it != d.bibKeys.cend(); ++it) parts << it.key();
+    parts << (d.bibFiles.isEmpty() ? "nobib" : "bib");
+    std::sort(parts.begin(), parts.end());
+    const size_t sig = qHash(parts.join(','));
+    auto found = signatures.find(project);
+    if (found != signatures.end() && *found == sig) return;
+    if (found == signatures.end())
+        QObject::connect(project, &QObject::destroyed, [project]() { signatures.remove(project); });
+    signatures.insert(project, sig);
+
+    auto &r = registry();
+    r.removeAll(nullptr);
+    auto *docs = DocumentManager::instance();
+    static const QRegularExpression refLike(R"(\\[A-Za-z]*(?:ref|cite|Cite|label))");
+    for (const auto &h : r) {
+        const QString path = docs->pathOf(h->document());
+        if (!project->containsFile(path) && path != project->masterFile()) continue;
+        QList<QTextBlock> blocks;
+        for (QTextBlock b = h->document()->begin(); b.isValid(); b = b.next())
+            if (b.text().contains(refLike)) blocks << b;
+        h->rehighlightQuietly(blocks);
+    }
+}
+
+void LatexHighlighter::setRevealedBlock(int blockNumber)
+{
+    if (blockNumber == m_revealed) return;
+    const int old = m_revealed;
+    m_revealed = blockNumber;
+    if (!m_conceal) return;
+    rehighlightQuietly({document()->findBlockByNumber(old), document()->findBlockByNumber(blockNumber)});
 }
 
 void LatexHighlighter::reloadAll()
@@ -95,7 +229,14 @@ void LatexHighlighter::reloadFormats()
         m_formats.insert(r.id, f);
     }
     m_charAnalysis = Prefs::flag(Prefs::CharAnalysis);
-    rehighlight();
+    Spelling::reload();
+    m_spelling = Prefs::flag(Prefs::CheckSpelling) && Spelling::available();
+    m_checkRefs = Prefs::flag(Prefs::CheckRefs);
+    m_checkCites = Prefs::flag(Prefs::CheckCitations);
+    m_checkPackages = Prefs::flag(Prefs::CheckPackages);
+    m_conceal = Prefs::flag(Prefs::AutoReplace);
+    SyntaxCheck::of(document())->recompute();
+    rehighlightAllQuietly();
 }
 
 // Text outside math, verbatim and pictures.
@@ -124,6 +265,17 @@ void LatexHighlighter::normalSpan(const QString &text, int start, int end)
             setFormat(start + int(m.capturedStart(r.group)), int(m.capturedLength(r.group)), fmt(r.role));
         }
     }
+    checkText(text, start, end);
+    if (m_conceal && currentBlock().blockNumber() != m_revealed) {
+        static const QRegularExpression cmd(R"(\\[A-Za-z]+)");
+        const QColor color = fmt("keyword").foreground().color();
+        for (auto it = cmd.globalMatch(part); it.hasNext();) {
+            const auto m = it.next();
+            const QString glyph = LatexCommands::concealMap().value(m.captured());
+            if (!glyph.isEmpty() && !escaped(part, int(m.capturedStart())))
+                conceal(start + int(m.capturedStart()), int(m.capturedLength()), glyph, color);
+        }
+    }
 }
 
 // Inside math: text, commands, alignment characters; comments are handled by the caller.
@@ -141,6 +293,14 @@ void LatexHighlighter::mathSpan(const QString &text, int start, int end)
     for (auto it = align.globalMatch(part); it.hasNext();) {
         const auto m = it.next();
         setFormat(start + int(m.capturedStart()), int(m.capturedLength()), fmt("alignment"));
+    }
+    if (m_conceal && currentBlock().blockNumber() != m_revealed) {
+        const QColor color = fmt("mathKeyword").foreground().color();
+        for (auto it = cmd.globalMatch(part); it.hasNext();) {
+            const auto m = it.next();
+            const QString glyph = LatexCommands::concealMap().value(m.captured());
+            if (!glyph.isEmpty()) conceal(start + int(m.capturedStart()), int(m.capturedLength()), glyph, color);
+        }
     }
 }
 
@@ -160,6 +320,11 @@ void LatexHighlighter::highlightBlock(const QString &text)
 {
     int state = qMax(0, previousBlockState());
     int pos = 0;
+    {
+        const QString path = DocumentManager::instance()->pathOf(document());
+        m_project = (m_checkRefs || m_checkCites) && !path.isEmpty() ? Project::forFile(path) : nullptr;
+        m_dir = QFileInfo(path).absolutePath();
+    }
     const int len = int(text.size());
     static const QRegularExpression beginEnv(R"(\\begin\{([^}]+)\})");
     static const QRegularExpression verb(R"(\\verb\*?(.))");
@@ -294,6 +459,191 @@ void LatexHighlighter::highlightBlock(const QString &text)
     }
     setCurrentBlockState(state);
     if (m_charAnalysis) markCharacters(text);
+    for (const SyntaxCheck::Mark &m : SyntaxCheck::of(document())->marksIn(currentBlock()))
+        mark(m.start, m.length, QColor("#d9443a"), m.message);
+    reviewFormats();
+}
+
+// Review: the marker is hidden (CodeEditor paints the bubble's connector), the
+// new text is shown in the author's color, commented text on a tinted background.
+void LatexHighlighter::reviewFormats()
+{
+    auto *model = Review::Model::find(document());
+    if (!model || model->items().isEmpty()) return;
+    const QTextBlock block = currentBlock();
+    const int from = block.position();
+    const int to = from + block.length() - 1;   // without the line break
+    const auto &items = model->items();
+    for (int i = 0; i < items.size(); ++i) {
+        const Review::Item &it = items[i];
+        if (it.re < from || it.ls > to) continue;
+        const QColor color = Review::color(it.author);
+        auto apply = [&](int a, int b, const std::function<void(QTextCharFormat &)> &change) {
+            a = qMax(a, from);
+            b = qMin(b, to);
+            for (int k = a; k < b; ++k) {
+                QTextCharFormat f = format(k - from);
+                change(f);
+                f.setProperty(ReviewItem, i + 1);
+                setFormat(k - from, 1, f);
+            }
+        };
+        // the marker line
+        if (it.ms >= from && it.ms <= to) {
+            if (it.valid) {
+                apply(it.ms, to, [](QTextCharFormat &f) {
+                    f.setForeground(Qt::transparent);
+                    f.setFontPointSize(1);
+                    f.setFontLetterSpacingType(QFont::PercentageSpacing);
+                    f.setFontLetterSpacing(1);
+                    f.setProperty(ReviewMarker, true);
+                });
+            } else {
+                const QString msg = tr("This review marker no longer matches the text after it. "
+                                       "Use the review pane to remove it.");
+                apply(it.ms, to, [msg](QTextCharFormat &f) {
+                    f.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+                    f.setUnderlineColor(QColor("#d9443a"));
+                    f.setProperty(CheckMessage, msg);
+                });
+            }
+        }
+        if (!it.valid) continue;
+        QColor tint = color;
+        tint.setAlpha(it.kind == Review::Item::Comment ? 45 : 28);
+        auto text = [&](QTextCharFormat &f) {
+            if (it.kind == Review::Item::Change) {
+                f.setForeground(color);
+                f.setUnderlineStyle(QTextCharFormat::SingleUnderline);
+                f.setUnderlineColor(color);
+            } else {
+                f.setUnderlineStyle(QTextCharFormat::DotLine);
+                f.setUnderlineColor(color);
+            }
+            f.setBackground(tint);
+        };
+        apply(it.ls, it.ms, text);   // whitespace of the new text, before the marker
+        apply(it.rs, it.re, text);
+    }
+}
+
+// Underline with a message (the editor shows it as a tooltip).
+void LatexHighlighter::mark(int start, int length, const QColor &color, const QString &message, bool spelling)
+{
+    for (int i = start; i < start + length; ++i) {
+        QTextCharFormat f = format(i);
+        f.setUnderlineStyle(spelling ? QTextCharFormat::SpellCheckUnderline : QTextCharFormat::WaveUnderline);
+        f.setUnderlineColor(color);
+        if (spelling) f.setProperty(SpellingError, true);
+        else f.setProperty(CheckMessage, message);
+        setFormat(i, 1, f);
+    }
+}
+
+// The command stays in the text; CodeEditor paints the symbol over its first
+// character and the rest is made (almost) zero-width and invisible.
+void LatexHighlighter::conceal(int at, int length, const QString &glyph, const QColor &color)
+{
+    QTextCharFormat first = format(at);
+    first.setForeground(Qt::transparent);
+    first.setProperty(ConcealGlyph, glyph);
+    first.setProperty(ConcealColor, color);
+    setFormat(at, 1, first);
+    if (length <= 1) return;
+    QTextCharFormat rest = format(at + 1);
+    rest.setForeground(Qt::transparent);
+    rest.setFontPointSize(1);
+    rest.setFontLetterSpacingType(QFont::PercentageSpacing);
+    rest.setFontLetterSpacing(1);
+    setFormat(at + 1, length - 1, rest);
+}
+
+// Plain text between commands: spelling, \ref/\cite keys, \usepackage names.
+void LatexHighlighter::checkText(const QString &text, int start, int end)
+{
+    const bool keys = (m_checkRefs || m_checkCites) && m_project;
+    if (!m_spelling && !keys && !m_checkPackages) return;
+    const QString part = text.mid(start, end - start);
+    if (part.isEmpty()) return;
+
+    // Arguments of commands, commands themselves and escapes are not words.
+    QVector<bool> skip(part.size(), false);
+    static const QRegularExpression command(R"(\\([A-Za-z@]+)\*?|\\.)");
+    for (auto it = command.globalMatch(part); it.hasNext();) {
+        const auto m = it.next();
+        int p = int(m.capturedEnd());
+        for (int k = int(m.capturedStart()); k < p; ++k) skip[k] = true;
+        if (m.captured(1).isEmpty() || !LatexCommands::hasNonTextArguments(m.captured(1))) continue;
+        // skip the following {…}, […] and <…> groups
+        while (true) {
+            int q = p;
+            while (q < part.size() && part[q] == ' ') ++q;
+            if (q >= part.size()) break;
+            const QChar open = part[q];
+            const QChar close = open == '{' ? '}' : open == '[' ? ']' : open == '<' ? '>' : QChar();
+            if (close.isNull()) break;
+            int depth = 0, k = q;
+            for (; k < part.size(); ++k) {
+                if (part[k] == open) ++depth;
+                else if (part[k] == close && --depth == 0) break;
+            }
+            for (int j = q; j <= qMin(k, int(part.size()) - 1); ++j) skip[j] = true;
+            p = k + 1;
+        }
+    }
+
+    if (keys || m_checkPackages) {
+        static const QRegularExpression keyed(R"(\\([A-Za-z]+)\*?((?:\[[^\]]*\]){0,2})\{([^}]*)\})");
+        const ProjectData *d = m_project ? &m_project->data() : nullptr;
+        const bool haveBib = d && (!d->bibFiles.isEmpty() || !d->bibKeys.isEmpty());
+        for (auto it = keyed.globalMatch(part); it.hasNext();) {
+            const auto m = it.next();
+            const QString name = m.captured(1);
+            const bool ref = m_checkRefs && d && LatexCommands::isReferenceCommand(name);
+            const bool label = m_checkRefs && d && name == "label";
+            const bool cite = m_checkCites && haveBib && LatexCommands::isCitationCommand(name);
+            const bool package = m_checkPackages && (name == "usepackage" || name == "RequirePackage");
+            if (!ref && !label && !cite && !package) continue;
+            const QString arg = m.captured(3);
+            int offset = int(m.capturedStart(3));
+            for (const QString &rawKey : arg.split(',')) {
+                const QString key = rawKey.trimmed();
+                const int at = start + offset + int(rawKey.indexOf(key));
+                offset += int(rawKey.size()) + 1;
+                if (key.isEmpty() || key.contains('#') || key.contains('\\')) continue;
+                if (ref && !d->labels.contains(key))
+                    mark(at, int(key.size()), QColor("#e08a00"), tr("Undefined reference: %1").arg(key));
+                else if (label && d->labels.value(key).size() > 1)
+                    mark(at, int(key.size()), QColor("#d9443a"), tr("Duplicate label: %1").arg(key));
+                else if (cite && key != "*" && !d->bibKeys.contains(key))
+                    mark(at, int(key.size()), QColor("#e08a00"), tr("Citation not in the bibliography: %1").arg(key));
+                else if (package && PackageCheck::instance()->status(key, m_dir) == PackageCheck::Missing)
+                    mark(at, int(key.size()), QColor("#d9443a"),
+                         tr("Package not installed: %1 (kpsewhich cannot find %1.sty)").arg(key));
+            }
+        }
+    }
+
+    if (!m_spelling) return;
+    static const QRegularExpression word(R"([\p{L}\p{M}]+(?:['\x{2019}][\p{L}\p{M}]+)*)");
+    for (auto it = word.globalMatch(part); it.hasNext();) {
+        const auto m = it.next();
+        const int s = int(m.capturedStart()), e = int(m.capturedEnd());
+        const QString w = m.captured();
+        if (w.size() < 2) continue;
+        bool masked = false;
+        for (int k = s; k < e && !masked; ++k) masked = skip[k];
+        if (masked) continue;
+        const QChar before = s > 0 ? part[s - 1] : QChar();
+        const QChar after = e < part.size() ? part[e] : QChar();
+        auto glued = [](QChar c) { return c.isDigit() || c == '_' || c == '@' || c == '\\'; };
+        if (glued(before) || glued(after)) continue;
+        // Acronyms and names with inner capitals (QCD, pT, McLerran) are not checked.
+        bool inner = false;
+        for (int k = 1; k < w.size() && !inner; ++k) inner = w[k].isUpper();
+        if (inner) continue;
+        if (!Spelling::isCorrect(w)) mark(start + s, int(w.size()), QColor("#d9443a"), QString(), true);
+    }
 }
 
 // Invisible and look-alike characters that often break a LaTeX run or a search.

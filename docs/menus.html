@@ -22,6 +22,7 @@
 <li><a href="window.html">The main window</a></li>
 <li><a href="structure.html">Structure and Files browsers</a></li>
 <li><a href="editing.html">Editing</a></li>
+<li><a href="review.html">Reviewing</a></li>
 <li><a href="restructure.html">Restructuring a book</a></li>
 <li><a href="book-tools.html">Book-wide tools</a></li>
 <li><a href="building.html">Compiling and the PDF</a></li>
@@ -32,7 +33,7 @@
 <main id="content">
 <h1>Menu reference</h1>
 <p class="lead">Every menu command, in menu order. Commands that insert LaTeX put the cursor where you type next, and wrap the selected text when there is one.</p>
-<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#mastertex">MasterTex</a></li><li><a href="#file">File</a></li><li><a href="#edit">Edit</a></li><li><a href="#tools">Tools</a></li><li><a href="#latex">LaTeX</a></li><li><a href="#math">Math</a></li><li><a href="#wizards">Wizards</a></li><li><a href="#bibliography">Bibliography</a></li><li><a href="#macros">Macros</a></li><li><a href="#view">View</a></li><li><a href="#options">Options</a></li><li><a href="#help">Help</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#mastertex">MasterTex</a></li><li><a href="#file">File</a></li><li><a href="#edit">Edit</a></li><li><a href="#tools">Tools</a></li><li><a href="#latex">LaTeX</a></li><li><a href="#math">Math</a></li><li><a href="#wizards">Wizards</a></li><li><a href="#bibliography">Bibliography</a></li><li><a href="#macros">Macros</a></li><li><a href="#review">Review</a></li><li><a href="#view">View</a></li><li><a href="#options">Options</a></li><li><a href="#help">Help</a></li></ul></nav>
 
 <h2 id="mastertex">MasterTex</h2>
 <div class="tablewrap"><table>
@@ -108,13 +109,14 @@
 <tr><td>Undo Last Book-Wide Change…</td><td></td><td class="wrap">See <a href="book-tools.html#undo-last-book-wide-change">Undo</a>.</td></tr>
 <tr><td>Checks › Check Eqs / Check Tabs / Check Figs</td><td></td><td class="wrap">See <a href="book-tools.html#the-checks-pane">The Checks pane</a>.</td></tr>
 <tr><td>Checks › Check / Fix Figure Files…</td><td></td><td></td></tr>
+<tr><td>Version Control › …</td><td></td><td class="wrap">Commit All, Update from Server, Push to Server, Show Status, File History, Initialize Repository. See <a href="editing.html#version-control">Version control</a>.</td></tr>
 <tr><td>Clean Auxiliary Files</td><td></td><td class="wrap"><code>latexmk -c</code>.</td></tr>
 <tr><td>Open External Terminal</td><td></td><td></td></tr>
 <tr><td>View Log / Clear Log</td><td></td><td class="wrap">Open the <code>.log</code> file / empty the Build Log tab.</td></tr>
 <tr><td>View Log Markers</td><td></td><td class="wrap">Toggle: show build errors and warnings as dots beside the line numbers.</td></tr>
 <tr><td>Generate Random Text (Lorem Ipsum)…</td><td></td><td></td></tr>
-<tr><td>Check Spelling</td><td></td><td class="wrap">Coming in a later version.</td></tr>
-<tr><td>Thesaurus</td><td></td><td class="wrap">Look up the word at the cursor in the macOS Dictionary.</td></tr>
+<tr><td>Check Spelling</td><td><kbd>⌘;</kbd></td><td class="wrap">Go to the next misspelled word, with suggestions. See <a href="editing.html#checking-as-you-type">Checking as you type</a>.</td></tr>
+<tr><td>Thesaurus</td><td></td><td class="wrap">Synonyms of the word at the cursor from the thesaurus database, or the macOS Dictionary. See <a href="editing.html#writing-aids">Writing aids</a>.</td></tr>
 <tr><td>Find Repetitions</td><td></td><td class="wrap">Words repeated within 12 words; see <a href="window.html#repetitions">Repetitions</a>.</td></tr>
 </table></div>
 
@@ -177,10 +179,23 @@
 <h2 id="macros">Macros</h2>
 <p>User macros: coming in a later version.</p>
 
+<h2 id="review">Review</h2>
+<p>Suggested changes and comments; see <a href="review.html">Reviewing</a>. The same commands are in the Review toolbar.</p>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td>Track Changes</td><td><kbd>⇧⌘E</kbd></td><td class="wrap">Toggle: edits to the current file become suggestions.</td></tr>
+<tr><td>Previous Change / Next Change</td><td><kbd>⌥⇧⌘↑</kbd> / <kbd>⌥⇧⌘↓</kbd></td><td class="wrap">Move to the previous or next change or comment.</td></tr>
+<tr><td>Accept Change / Reject Change</td><td><kbd>⌥⇧⌘A</kbd> / <kbd>⌥⇧⌘X</kbd></td><td class="wrap">The change at the cursor.</td></tr>
+<tr><td>Accept All Changes / Reject All Changes</td><td></td><td class="wrap">Every change of the current file.</td></tr>
+<tr><td>Add Comment…</td><td><kbd>⌥⇧⌘C</kbd></td><td class="wrap">Comment on the selected text.</td></tr>
+<tr><td>Remove Comment</td><td></td><td class="wrap">The comment at the cursor.</td></tr>
+</table></div>
+
 <h2 id="view">View</h2>
 <div class="tablewrap"><table>
 <tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
 <tr><td>Files, Structure, Symbols, PDF, Messages, Checks</td><td></td><td class="wrap">Show or hide each <a href="window.html#panes">pane</a>.</td></tr>
+<tr><td>Review Pane</td><td><kbd>⌥⇧⌘R</kbd></td><td class="wrap">Show or hide the review pane left of the editor. See <a href="review.html#the-review-pane">The review pane</a>.</td></tr>
 <tr><td>Undock Editor</td><td><kbd>⇧⌘U</kbd></td><td class="wrap">Give the current file its own window.</td></tr>
 <tr><td>Dock Editor Back</td><td><kbd>⇧⌘J</kbd></td><td></td></tr>
 <tr><td>Dock All Editors Back</td><td></td><td></td></tr>

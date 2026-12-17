@@ -16,6 +16,11 @@
 #include "PreferencesDialog.h"
 #ifdef MASTERTEX_HAS_PDF
 #include "PdfViewer.h"
+#include "Review.h"
+#include "ReviewPane.h"
+#include "Spelling.h"
+#include "Thesaurus.h"
+#include "Vcs.h"
 #endif
 
 #include <QAction>
@@ -47,6 +52,7 @@
 #include <QTabWidget>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QSplitter>
 #include <QToolBar>
 #include <QPushButton>
 #include <QTimer>
@@ -147,7 +153,18 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
     auto *centralLayout = new QVBoxLayout(central);
     centralLayout->setContentsMargins(0, 0, 0, 0);
     centralLayout->setSpacing(0);
-    centralLayout->addWidget(m_tabs, 1);
+    // Review pane (View > Review Pane) left of the editor
+    m_review = new ReviewPane;
+    m_centerSplit = new QSplitter(Qt::Horizontal);
+    m_centerSplit->setChildrenCollapsible(false);
+    m_centerSplit->setHandleWidth(1);
+    m_centerSplit->addWidget(m_review);
+    m_centerSplit->addWidget(m_tabs);
+    m_centerSplit->setStretchFactor(1, 1);
+    m_centerSplit->setSizes({300, 900});
+    m_review->setVisible(QSettings().value("review/paneVisible", false).toBool());
+    connect(m_review, &ReviewPane::message, this, [this](const QString &t) { statusBar()->showMessage(t, 5000); });
+    centralLayout->addWidget(m_centerSplit, 1);
     centralLayout->addWidget(m_findBar);
     setCentralWidget(central);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int i) { closeTab(i); });
@@ -206,7 +223,17 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
     });
     connect(m_build, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
         if (err == QProcess::FailedToStart) {
-            m_log->appendPlainText(tr("Could not start the build program. Check MasterTex > Preferences > Build."));
+            // Say why: a missing program, or macOS not letting MasterTex work in the book's folder.
+            const QString why = m_build->errorString();
+            QString text = tr("Could not start the build program.\n  Program: %1\n  Folder: %2\n  Reason: %3")
+                               .arg(m_build->program(), m_build->workingDirectory(), why);
+            if (why.contains("not permitted", Qt::CaseInsensitive) || why.contains("chdir", Qt::CaseInsensitive))
+                text += tr("\n\nmacOS does not let MasterTex use this folder. Allow it in System Settings > "
+                           "Privacy & Security > Files and Folders (or Full Disk Access), or run the app made by "
+                           "deploy.sh, which keeps its permissions across rebuilds.");
+            else
+                text += tr("\n\nCheck MasterTex > Preferences > Build (program and extra search path).");
+            m_log->appendPlainText(text);
             m_runAct->setEnabled(true);
             m_runAllAct->setEnabled(true);
             m_stopAct->setEnabled(false);
@@ -232,7 +259,16 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
         m_recompileTimer->start();
     });
     connect(Preferences::instance(), &Preferences::changed, this, &MainWindow::applyPreferences);
+    // Version control (commit on save and the Version Control menu) reports here.
+    connect(Vcs::instance(), &Vcs::message, this, [this](const QString &text, bool error) {
+        statusBar()->showMessage(text.section('\n', 0, 0), error ? 10000 : 4000);
+        if (error && isActiveWindow()) QMessageBox::warning(this, tr("Version Control"), text);
+    });
 
+    m_trackLabel = new QLabel(this);
+    m_trackLabel->setStyleSheet("color: #c0392b; font-weight: bold;");
+    m_trackLabel->setToolTip(tr("Track Changes is on for this file: your edits are suggestions (Review menu)"));
+    statusBar()->addPermanentWidget(m_trackLabel);
     m_status = new QLabel(this);
     statusBar()->addPermanentWidget(m_status);
     m_layoutButton = new QToolButton(this);
@@ -489,6 +525,27 @@ void MainWindow::createToolBars()
     tex->addSeparator();
     add(m_a["wizFigure"], "Figure");
     add(m_a["wizTable"], "Table");
+
+    // Review: accept / reject single changes, move between them, accept or reject all
+    QToolBar *rev = addToolBar(tr("Review"));
+    rev->setObjectName("ReviewToolBar");
+    rev->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    auto addRev = [rev](QAction *a, const QString &label) {
+        rev->addAction(a);
+        if (auto *b = qobject_cast<QToolButton *>(rev->widgetForAction(a))) {
+            b->setText(label);
+            const QString keys = a->shortcut().toString(QKeySequence::NativeText);
+            b->setToolTip(a->text().remove('&').remove("…") + (keys.isEmpty() ? QString() : "  " + keys));
+        }
+    };
+    addRev(m_a["reviewTrack"], tr("Track"));
+    addRev(m_a["reviewPrev"], "◀");
+    addRev(m_a["reviewNext"], "▶");
+    addRev(m_a["reviewAccept"], tr("✓ Accept"));
+    addRev(m_a["reviewReject"], tr("✗ Reject"));
+    addRev(m_a["reviewAcceptAll"], tr("✓ All"));
+    addRev(m_a["reviewRejectAll"], tr("✗ All"));
+    addRev(m_a["reviewComment"], tr("Comment"));
     tex->addSeparator();
     add(m_a["label"], "label");
     add(m_a["ref"], "ref");
@@ -512,6 +569,9 @@ void MainWindow::setProject(const QString &masterFile)
     }
     m_project = Project::acquire(key);
     connect(m_project, &Project::changed, this, &MainWindow::updateIssues);
+    // Inline checks of references and citations follow the project's labels and bibliography.
+    connect(m_project, &Project::changed, this, [p = m_project]() { LatexHighlighter::refreshProjectChecks(p); });
+    LatexHighlighter::refreshProjectChecks(m_project);
     m_structure->setProject(m_project);
     m_checks->setMaster(m_project->masterFile());
     m_layout = Restructure::loadLayout(m_project->rootDir());
@@ -577,6 +637,8 @@ void MainWindow::setActiveEditor(CodeEditor *ed)
     m_activeEditor = ed;
     updateTitle();
     m_findBar->setEditor(currentEditor());
+    m_review->setEditor(ed);
+    updateReviewState();
     disconnect(m_cursorConn);
     if (ed) {
         auto update = [this, ed]() {
@@ -675,6 +737,11 @@ CodeEditor *MainWindow::openFile(const QString &path, int line)
     if (line > 0) rememberPosition();
     auto *editor = new CodeEditor(doc);
     connect(editor, &CodeEditor::syncToPdfRequested, this, [this, editor]() { syncToPdf(editor); });
+    connect(editor, &CodeEditor::commentRequested, this, [this, editor]() {
+        m_review->setEditor(editor);
+        if (!m_review->isVisible()) m_a["reviewPane"]->setChecked(true);
+        m_review->startComment();
+    });
     const int idx = m_tabs->addTab(editor, QFileInfo(key).fileName());
     m_tabs->setTabToolTip(idx, key);
     connect(doc, &QTextDocument::modificationChanged, this, &MainWindow::updateTabTitles, Qt::UniqueConnection);
@@ -1588,6 +1655,17 @@ void MainWindow::thesaurus()
     const QString w = e ? e->wordOrSelection(false).trimmed() : QString();
     if (w.isEmpty()) {
         statusBar()->showMessage(tr("Put the cursor on a word first."), 4000);
+        return;
+    }
+    if (Thesaurus::available()) {
+        // Preferences > Language Checking > Thesaurus database
+        const QString pick = Thesaurus::choose(this, w);
+        if (!pick.isEmpty()) {
+            QTextCursor c = e->textCursor();
+            if (!c.hasSelection()) c.select(QTextCursor::WordUnderCursor);
+            c.insertText(pick);
+            e->setTextCursor(c);
+        }
         return;
     }
 #ifdef Q_OS_MACOS

@@ -67,6 +67,9 @@ const QHash<QString, QVariant> &defaults()
         {AutoRecompile, false},
 
         {VcsKind, "git"}, {VcsServer, ""}, {VcsRevisions, false}, {VcsUser, ""},
+
+        {ReviewMode, "applied"}, {ReviewAuthor, ""}, {ReviewFont, ""}, {ReviewFontSize, 12},
+        {ReviewPalette, "Bright"}, {ReviewAutoShow, true},
     };
     return d;
 }

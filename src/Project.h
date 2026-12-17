@@ -72,6 +72,8 @@ public:
     // Shared per master file: windows acquire/release the same instance.
     static Project *acquire(const QString &masterFile);
     static void release(Project *p);
+    // The open project that contains this file (normalized path), or nullptr.
+    static Project *forFile(const QString &path);
 
     QString masterFile() const { return m_master; }
     QString rootDir() const;

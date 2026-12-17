@@ -28,6 +28,14 @@ set(SOURCES
     src/MissingFileDialog.cpp
     src/BookTools.cpp
     src/BookToolsUi.cpp
+    src/LatexCommands.cpp
+    src/InlineChecks.cpp
+    src/MathPreview.cpp
+    src/Spelling.cpp
+    src/Thesaurus.cpp
+    src/Vcs.cpp
+    src/Review.cpp
+    src/ReviewPane.cpp
 )
 
 set(HEADERS
@@ -48,7 +56,26 @@ set(HEADERS
     src/RestructureDialog.h
     src/BookTools.h
     src/BookToolsUi.h
+    src/LatexCommands.h
+    src/InlineChecks.h
+    src/MathPreview.h
+    src/Spelling.h
+    src/Thesaurus.h
+    src/Vcs.h
+    src/Review.h
+    src/ReviewPane.h
 )
+
+if(APPLE)
+    # Spell checking with the macOS spell checker (NSSpellChecker) is Objective-C++.
+    # It is compiled by the C++ compiler in Objective-C++ mode rather than with
+    # enable_language(OBJCXX), which needs a separate compiler check that fails in
+    # build folders configured without the macOS SDK path.
+    list(APPEND SOURCES src/Spelling_mac.mm)
+    set_source_files_properties(src/Spelling_mac.mm PROPERTIES
+        LANGUAGE CXX
+        COMPILE_OPTIONS "-xobjective-c++")
+endif()
 
 if(APPLE)
     set(MACOSX_BUNDLE_BUNDLE_NAME "MasterTex")
@@ -68,6 +95,8 @@ target_link_libraries(MasterTex PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 if(APPLE)
     # Keychain (passwords and API keys from the Preferences)
     target_link_libraries(MasterTex PRIVATE "-framework Security" "-framework CoreFoundation")
+    # Spell checker (NSSpellChecker)
+    target_link_libraries(MasterTex PRIVATE "-framework AppKit")
 endif()
 
 if(APPLE)

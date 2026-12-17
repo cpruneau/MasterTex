@@ -154,15 +154,27 @@ a base `Figures/` → Classic, otherwise FreeStyle).
   AutoFill, Start Dictation and Emoji & Symbols to the Edit menu itself.
 - **Tools**: Build & View, Compile, Stop, View, Bibliography (bibtex or biber, chosen automatically),
   Glossary, Index, single engine runs, Clean, external Terminal, log view and gutter markers,
-  Lorem ipsum, Thesaurus (macOS Dictionary), Find Repetitions. Spell checking and user commands are
-  placeholders for now.
+  Lorem ipsum, Check Spelling, Thesaurus (thesaurus database or macOS Dictionary), Find Repetitions,
+  Version Control (commit, update, push, status, file history). User commands are a placeholder for now.
+- **Completion and tooltips**: commands (built-in and the book's own \newcommand definitions),
+  environments, labels, citation keys and packages as you type (Control-Space any time); tooltips with
+  command help, label and citation details, and previews of math (typeset with the book's preamble)
+  and figures; optional symbols in place of \alpha, \leq ….
+- **Reviewing** (Review menu, View > Review Pane): Track Changes turns edits into suggestions with
+  author and time; comments on selected text; a review pane left of the editor shows them as bubbles
+  joined to the text, with Accept / Reject (undoable), next / previous, accept / reject all. They are
+  stored in the .tex file as LaTeX comments (`%From: …, To: …, A: …, Time: …` before the new text),
+  so they travel with Git/SVN and the PDF shows the proposed text. See docs/review.html.
+- **Checking as you type**: spelling (macOS spell checker), undefined references, duplicate labels,
+  missing citations, unmatched \begin/\end and braces, packages that are not installed.
 - **LaTeX / Math**: \documentclass and \usepackage pickers listing what is installed in your TeX
   distribution, preamble commands, sectioning, environments, boxes, fonts, tabular, spacing, accents,
   include files, cross references, \ref to next/previous label; math environments, functions,
   definitions, font styles, stacking symbols, accents and spaces.
 - **Preferences** (MasterTex menu, Cmd+,): General, Shortcuts, Editor, Syntax Highlighting, Completion,
   Language Checking, Internal PDF Viewer, SVN/GIT and Build tabs. Passwords and API keys go to the
-  macOS Keychain. Settings for features still to come are stored and marked "Not active yet".
+  macOS Keychain. Settings for features still to come (updates, grammar, AI assistant) are stored and
+  marked "Not active yet".
 - **Symbol panes**: Math > Show Symbol Panes (Greek, operators, relations, arrows, physics).
 - **Safety**: saves are atomic (a crash mid-save can't corrupt a file); unsaved buffers are
   autosaved every minute and offered for recovery the next time the file is opened.

@@ -2,6 +2,7 @@
 #include "DocumentManager.h"
 #include "Preferences.h"
 
+#include <QApplication>
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
@@ -10,6 +11,8 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
+#include <QRadialGradient>
 #include <QPdfDocument>
 #include <QProcess>
 #include <QResizeEvent>
@@ -41,6 +44,28 @@ public:
     int highlightPage = -1;
     QRectF highlightRect;        // in PDF points
     QTimer highlightTimer;
+
+    // Magnifier: while the mouse button is held on a page
+    bool magnifying = false;
+    QPointF magPos;
+    int magPage = -1;
+    qreal magFactor = 2.0;
+    QImage magImage;             // the page at magFactor times the zoom
+    // Laser pointer
+    bool laser = false;
+    QPointF laserPos;
+    bool laserVisible = false;
+
+    void setLaser(bool on)
+    {
+        laser = on;
+        laserVisible = false;
+        setCursor(on ? Qt::BlankCursor : Qt::ArrowCursor);
+        updateTracking();
+        update();
+    }
+    void updateTracking() { setMouseTracking(laser || autoHide); }
+    bool autoHide = false;
 
     void layoutPages(QPdfDocument *doc, qreal zoom, int viewportWidth)
     {
@@ -102,6 +127,82 @@ protected:
                 p.drawRect(h.adjusted(-3, -3, 3, 3));
             }
         }
+        if (magnifying) paintMagnifier(p);
+        if (laser && laserVisible) paintLaser(p);
+    }
+
+    QRectF magnifierRect() const
+    {
+        const qreal s = qBound(100, Prefs::number(Prefs::Magnifier), 800);
+        return QRectF(magPos.x() - s / 2, magPos.y() - s / 2, s, s);
+    }
+
+    void paintMagnifier(QPainter &p)
+    {
+        if (magPage < 0 || magPage >= pageRects.size()) return;
+        const QRectF r = pageRects[magPage];
+        if (magImage.isNull()) {
+            // Render the page once per press, bigger by magFactor (capped for very large pages).
+            const qreal dpr = devicePixelRatioF();
+            QSizeF size = r.size() * dpr * 2.0;
+            const qreal maxPixels = 40e6;
+            const qreal f = qMin<qreal>(1.0, std::sqrt(maxPixels / (size.width() * size.height())));
+            magFactor = 2.0 * f;
+            magImage = m_viewer->m_doc->render(magPage, (r.size() * dpr * magFactor).toSize());
+        }
+        if (magImage.isNull()) return;
+        const QRectF target = magnifierRect();
+        const qreal scale = magImage.width() / r.width();   // image pixels per canvas pixel
+        const QPointF centre = (magPos - r.topLeft()) * scale;
+        // The magnifier shows a piece of the page magFactor times smaller than itself.
+        const QSizeF srcSize = target.size() / magFactor * scale;
+        const QRectF source(centre - QPointF(srcSize.width() / 2, srcSize.height() / 2), srcSize);
+        QPainterPath clip;
+        clip.addEllipse(target);
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.setClipPath(clip);
+        p.fillRect(target, palette().color(QPalette::Mid));
+        // white paper under the (transparent) rendering, as for the pages themselves
+        const QRectF paper((r.topLeft() - magPos) * magFactor + magPos, r.size() * magFactor);
+        p.fillRect(paper & target, Qt::white);
+        p.drawImage(target, magImage, source);
+        p.restore();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor(0, 0, 0, 140), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(target);
+    }
+
+    QRectF laserRect() const
+    {
+        const qreal s = qBound(4, Prefs::number(Prefs::LaserSize), 80);
+        return QRectF(laserPos.x() - s, laserPos.y() - s, 2 * s, 2 * s);   // with the glow
+    }
+
+    void paintLaser(QPainter &p)
+    {
+        const qreal s = qBound(4, Prefs::number(Prefs::LaserSize), 80);
+        QColor c(Prefs::text(Prefs::LaserColor));
+        if (!c.isValid()) c = QColor("#e5322d");
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        QRadialGradient glow(laserPos, s);
+        QColor outer = c;
+        outer.setAlpha(0);
+        QColor mid = c;
+        mid.setAlpha(150);
+        glow.setColorAt(0.0, c);
+        glow.setColorAt(0.35, c);
+        glow.setColorAt(0.55, mid);
+        glow.setColorAt(1.0, outer);
+        p.setBrush(glow);
+        p.drawEllipse(laserPos, s, s);
+        p.setBrush(c.lighter(140));
+        p.drawEllipse(laserPos, s * 0.18, s * 0.18);
+        p.restore();
     }
 
     void mousePressEvent(QMouseEvent *e) override
@@ -111,7 +212,66 @@ protected:
             jump(e->position());
             return;
         }
+        // Press and hold: magnifier
+        if (e->button() == Qt::LeftButton && !laser && e->modifiers() == Qt::NoModifier) {
+            const int page = pageAt(e->position());
+            if (page >= 0) {
+                if (page != magPage) magImage = QImage();
+                magPage = page;
+                magPos = e->position();
+                magnifying = true;
+                setCursor(Qt::CrossCursor);
+                update(magnifierRect().adjusted(-4, -4, 4, 4).toAlignedRect());
+                return;
+            }
+        }
         QWidget::mousePressEvent(e);
+    }
+
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (autoHide) m_viewer->mouseNearTop(mapTo(m_viewer, e->position().toPoint()).y());
+        if (magnifying) {
+            const QRect old = magnifierRect().adjusted(-4, -4, 4, 4).toAlignedRect();
+            const int page = pageAt(e->position());
+            if (page >= 0 && page != magPage) {
+                magPage = page;
+                magImage = QImage();
+            }
+            magPos = e->position();
+            update(old | magnifierRect().adjusted(-4, -4, 4, 4).toAlignedRect());
+            return;
+        }
+        if (laser) {
+            const QRect old = laserRect().adjusted(-2, -2, 2, 2).toAlignedRect();
+            laserPos = e->position();
+            laserVisible = true;
+            update(old | laserRect().adjusted(-2, -2, 2, 2).toAlignedRect());
+            return;
+        }
+        QWidget::mouseMoveEvent(e);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        if (magnifying && e->button() == Qt::LeftButton) {
+            magnifying = false;
+            magImage = QImage();   // free the big rendering
+            magPage = -1;
+            setCursor(laser ? Qt::BlankCursor : Qt::ArrowCursor);
+            update();
+            return;
+        }
+        QWidget::mouseReleaseEvent(e);
+    }
+
+    void leaveEvent(QEvent *e) override
+    {
+        if (laserVisible) {
+            laserVisible = false;
+            update(laserRect().adjusted(-2, -2, 2, 2).toAlignedRect());
+        }
+        QWidget::leaveEvent(e);
     }
 
     void mouseDoubleClickEvent(QMouseEvent *e) override
@@ -149,7 +309,8 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(0);
 
-    auto *bar = new QHBoxLayout;
+    m_bar = new QWidget(this);
+    auto *bar = new QHBoxLayout(m_bar);
     bar->setContentsMargins(6, 3, 6, 3);
     auto button = [this, bar](const QString &text, const QString &tip, std::function<void()> fn) {
         auto *b = new QToolButton;
@@ -187,11 +348,21 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
     bar->addSpacing(8);
     bar->addWidget(m_sizeLabel);
     bar->addStretch();
+    m_laserButton = button("●", tr("Laser pointer (for presenting): the mouse becomes a bright dot"), [this]() {
+        setLaser(m_laserButton->isChecked());
+    });
+    m_laserButton->setCheckable(true);
     button("↻", tr("Reload the PDF"), [this]() { reload(); });
-    auto *hint = new QLabel(tr("Cmd-click or double-click → source"));
+    auto *hint = new QLabel(tr("Cmd-click or double-click → source · hold to magnify"));
     hint->setStyleSheet("color: gray;");
     bar->addWidget(hint);
-    lay->addLayout(bar);
+    lay->addWidget(m_bar);
+    m_hideBar.setSingleShot(true);
+    m_hideBar.setInterval(1200);
+    connect(&m_hideBar, &QTimer::timeout, this, [this]() {
+        if (m_autoHide && !m_bar->underMouse() && !m_bar->isAncestorOf(QApplication::focusWidget())) m_bar->hide();
+        else if (m_autoHide) m_hideBar.start();
+    });
 
     m_scroll = new QScrollArea;
     m_scroll->setWidgetResizable(false);
@@ -229,6 +400,26 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
 
 void PdfViewer::applyPreferences()
 {
+    // Auto-hiding toolbar: it floats over the top of the pages instead of taking room.
+    const bool autoHide = Prefs::flag(Prefs::AutoHideBars);
+    if (autoHide != m_autoHide) {
+        m_autoHide = autoHide;
+        auto *lay = static_cast<QVBoxLayout *>(layout());
+        if (autoHide) {
+            lay->removeWidget(m_bar);
+            m_bar->setAutoFillBackground(true);
+            m_bar->hide();
+            placeBar();
+        } else {
+            m_bar->setAutoFillBackground(false);
+            lay->insertWidget(0, m_bar);
+            m_bar->show();
+        }
+        m_canvas->autoHide = autoHide;
+        m_canvas->updateTracking();
+        m_scroll->viewport()->setMouseTracking(autoHide);
+    }
+    m_canvas->update();
     m_border = Prefs::flag(Prefs::PdfBorder);
     m_shadow = Prefs::flag(Prefs::PdfShadow);
     const int every = Prefs::number(Prefs::PreviewEvery);
@@ -248,6 +439,39 @@ void PdfViewer::applyPreferences()
 }
 
 PdfViewer::~PdfViewer() = default;
+
+void PdfViewer::setLaser(bool on)
+{
+    m_canvas->setLaser(on);
+    if (m_laserButton->isChecked() != on) m_laserButton->setChecked(on);
+}
+
+void PdfViewer::placeBar()
+{
+    if (!m_autoHide) return;
+    m_bar->setGeometry(0, 0, width(), m_bar->sizeHint().height());
+    m_bar->raise();
+}
+
+void PdfViewer::resizeEvent(QResizeEvent *e)
+{
+    QWidget::resizeEvent(e);
+    placeBar();
+}
+
+void PdfViewer::mouseNearTop(int y)
+{
+    if (!m_autoHide) return;
+    if (y < 28) {
+        if (!m_bar->isVisible()) {
+            placeBar();
+            m_bar->show();
+        }
+        m_hideBar.stop();
+    } else if (m_bar->isVisible() && !m_hideBar.isActive()) {
+        m_hideBar.start();
+    }
+}
 
 bool PdfViewer::isLoaded() const
 {
@@ -302,6 +526,8 @@ void PdfViewer::reload()
 
 bool PdfViewer::eventFilter(QObject *obj, QEvent *ev)
 {
+    if (obj == m_scroll->viewport() && ev->type() == QEvent::MouseMove && m_autoHide)
+        mouseNearTop(m_scroll->viewport()->mapTo(this, static_cast<QMouseEvent *>(ev)->position().toPoint()).y());
     if (obj == m_scroll->viewport() && ev->type() == QEvent::Resize && (m_fitWidth || m_fitPage) && isLoaded()) {
         const int page = currentPage();
         relayout();

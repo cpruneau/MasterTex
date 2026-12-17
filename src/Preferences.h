@@ -111,6 +111,14 @@ inline constexpr const char *VcsServer      = "vcs/server";
 inline constexpr const char *VcsRevisions   = "vcs/useRevisions";
 inline constexpr const char *VcsUser        = "vcs/user";
 
+// Review (suggested changes and comments)
+inline constexpr const char *ReviewMode     = "review/defaultMode";      // applied|suggestions
+inline constexpr const char *ReviewAuthor   = "review/author";           // "" = Git user.name / login
+inline constexpr const char *ReviewFont     = "review/fontFamily";       // "" = system font
+inline constexpr const char *ReviewFontSize = "review/fontSize";
+inline constexpr const char *ReviewPalette  = "review/palette";          // Bright|Soft|Colour-blind safe
+inline constexpr const char *ReviewAutoShow = "review/showPaneWhenNeeded";
+
 // Shortcut overrides live under "shortcuts/<action id>".
 inline constexpr const char *ShortcutGroup  = "shortcuts";
 

@@ -62,6 +62,7 @@ private:
     void buildLanguage();
     void buildPdf();
     void buildVcs();
+    void buildReview();
 
     void loadAll();
     void restoreDefaults();     // current tab only

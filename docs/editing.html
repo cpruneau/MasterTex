@@ -22,6 +22,7 @@
 <li><a href="window.html">The main window</a></li>
 <li><a href="structure.html">Structure and Files browsers</a></li>
 <li><a href="editing.html" aria-current="page">Editing</a></li>
+<li><a href="review.html">Reviewing</a></li>
 <li><a href="restructure.html">Restructuring a book</a></li>
 <li><a href="book-tools.html">Book-wide tools</a></li>
 <li><a href="building.html">Compiling and the PDF</a></li>
@@ -32,11 +33,7 @@
 <main id="content">
 <h1>Editing</h1>
 <p class="lead">The editor has line numbers and LaTeX highlighting, plus menus, wizards and shortcuts for inserting LaTeX, finding text and moving around a long file.</p>
-<<<<<<< HEAD
-<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#writing-aids">Writing aids</a></li></ul></nav>
-=======
-<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#folding">Folding</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#writing-aids">Writing aids</a></li></ul></nav>
->>>>>>> 6fd35cc4a6dd1c41759dfbf78002eda0eaf9ddae
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#files-and-saving">Files and saving</a></li><li><a href="#inserting-latex">Inserting LaTeX</a></li><li><a href="#find-and-replace">Find and replace</a></li><li><a href="#moving-around">Moving around</a></li><li><a href="#folding">Folding</a></li><li><a href="#line-and-text-operations">Line and text operations</a></li><li><a href="#completion-and-tooltips">Completion and tooltips</a></li><li><a href="#checking-as-you-type">Checking as you type</a></li><li><a href="#writing-aids">Writing aids</a></li><li><a href="#version-control">Version control</a></li></ul></nav>
 
 <h2 id="files-and-saving">Files and saving</h2>
 <ul>
@@ -109,8 +106,6 @@
   <li><strong>Bookmarks</strong>: <kbd>⌥⌘1</kbd> … <kbd>⌥⌘9</kbd> set or clear bookmark 1–9 on the current line; <kbd>⌘1</kbd> … <kbd>⌘9</kbd> go to it. <span class="menu">Edit › Toggle Bookmark › Clear All Bookmarks</span> removes them all.</li>
 </ul>
 
-<<<<<<< HEAD
-=======
 <h2 id="folding">Folding</h2>
 <p>The narrow column between the line numbers and the text marks every line where a foldable block starts. A <strong>▼</strong> means the block is open: click it to fold the block away. A <strong>▶</strong> means it is folded: the first line stays visible, followed by a box such as <span class="menu">⋯ 12 lines</span>. Click the ▶ or the box to open it again.</p>
 <p>These blocks can be folded:</p>
@@ -128,7 +123,6 @@
 </table></div>
 <p>These are also in <span class="menu">Edit › Folding</span>. When the same file is open in two editors, for example an undocked one, both show the same folds.</p>
 
->>>>>>> 6fd35cc4a6dd1c41759dfbf78002eda0eaf9ddae
 <h2 id="line-and-text-operations">Line and text operations</h2>
 <div class="tablewrap"><table>
 <tr><th>Shortcut</th><th>Action</th></tr>
@@ -143,14 +137,61 @@
 <tr><td>—</td><td class="wrap"><span class="menu">Edit › Text Operations</span>: lowercase, uppercase, title case (strict), and title case (smart), which keeps short words such as “of”, “the” and “and” lowercase and leaves acronyms and LaTeX commands alone.</td></tr>
 </table></div>
 
+<h2 id="completion-and-tooltips">Completion and tooltips</h2>
+<p>As you type, a list of completions opens (<span class="menu">Preferences › Completion › Auto complete commands and environments</span>):</p>
+<div class="tablewrap"><table>
+<tr><th>You type</th><th>The list offers</th></tr>
+<tr><td><code>\</code> and two letters</td><td class="wrap">LaTeX commands, the symbols of the Symbols pane, and the commands defined in your own files and <code>.sty</code> files next to the master (<code>\newcommand</code>, <code>\DeclareMathOperator</code>, <code>\def</code> …).</td></tr>
+<tr><td><code>\begin{</code></td><td class="wrap">Environments, inserted whole: <code>\begin{…}</code>, an indented empty line for the cursor, and <code>\end{…}</code>.</td></tr>
+<tr><td><code>\ref{</code>, <code>\eqref{</code>, <code>\cref{</code> …</td><td class="wrap">The labels of the whole book, with the file and line where each is defined. Type any part of a label to narrow the list.</td></tr>
+<tr><td><code>\cite{</code> and its variants</td><td class="wrap">The keys of the book's bibliography.</td></tr>
+<tr><td><code>\usepackage{</code></td><td class="wrap">The packages installed in your TeX distribution.</td></tr>
+</table></div>
+<p>Return or Tab inserts the selected entry; Escape closes the list. <kbd>⌃Space</kbd> (Control-Space) opens the list at any time. Which built-in commands are offered depends on <span class="menu">Preferred set</span>; the AMS, TikZ and Beamer commands are added by themselves when the book's preamble loads <code>amsmath</code>, <code>tikz</code> or uses the <code>beamer</code> class.</p>
+<p>Pointing at the text shows a tooltip:</p>
+<ul>
+  <li>on a command: what it does, or where your own command is defined and how;</li>
+  <li>on a key in <code>\ref{…}</code> or <code>\label{…}</code>: the file and line of the label and the text there; in <code>\cite{…}</code>: author, title and year from the <code>.bib</code> file;</li>
+  <li>on math (<code>$…$</code>, <code>\(…\)</code>, <code>\[…\]</code>, <code>equation</code>, <code>align</code> …): the formula typeset by LaTeX, using your book's preamble, so your own macros work (<span class="menu">Tooltip preview of math and images</span>). The first time takes a moment; the tooltip says “Rendering preview…” and shows the formula when it is ready;</li>
+  <li>on <code>\includegraphics{…}</code>: a picture of the figure (PDF, PNG, JPEG);</li>
+  <li>on an underlined problem: what is wrong (see below).</li>
+</ul>
+<p><strong>Auto replace LaTeX commands</strong> shows <code>\alpha</code>, <code>\leq</code>, <code>\rightarrow</code> … as α, ≤, → in the editor. The file still contains the commands; the line with the cursor always shows them as typed.</p>
+
+<h2 id="checking-as-you-type">Checking as you type</h2>
+<p>Problems are underlined while you write; point at an underline to read what it is (<span class="menu">Preferences › Editor › Inline checking</span>):</p>
+<div class="tablewrap"><table>
+<tr><th>Check</th><th>Underlines</th></tr>
+<tr><td>Spelling</td><td class="wrap">Words the macOS spell checker doesn't know, in the language of <span class="menu">Preferences › Language Checking › Default dictionary</span>. Commands, their keys and file names, math, comments, acronyms (QCD) and words with inner capitals (pT, McLerran) are not checked.</td></tr>
+<tr><td>References</td><td class="wrap">Keys in <code>\ref</code>, <code>\eqref</code>, <code>\cref</code> … with no <code>\label</code> anywhere in the book; labels defined twice.</td></tr>
+<tr><td>Citations</td><td class="wrap">Keys in <code>\cite</code> and its variants that are not in the bibliography.</td></tr>
+<tr><td>Syntax</td><td class="wrap"><code>\end{…}</code> that does not match the open <code>\begin{…}</code>, environments never closed, <code>\[</code> without <code>\]</code>, braces never closed or closed once too often.</td></tr>
+<tr><td>Packages</td><td class="wrap"><code>\usepackage</code> names that are not installed (<code>kpsewhich</code> cannot find them).</td></tr>
+</table></div>
+<p>Right-click a misspelled word for suggestions, <strong>Ignore</strong> (for this session) or <strong>Add to Dictionary</strong>. When an <span class="menu">Additional dictionary</span> file is set, added words go there — keep it with your book and every computer knows its words; otherwise they go to the macOS user dictionary. <span class="menu">Tools › Check Spelling</span> <kbd>⌘;</kbd> goes to the next misspelled word and offers the same choices.</p>
+<div class="note"><p>Grammar checking and the AI assistant are not active yet.</p></div>
+
 <h2 id="writing-aids">Writing aids</h2>
 <ul>
-  <li><span class="menu">Tools › Thesaurus</span> looks up the word at the cursor in the macOS Dictionary app, which includes a thesaurus.</li>
+  <li><span class="menu">Tools › Thesaurus</span> shows the meanings and synonyms of the word at the cursor from the thesaurus database set in <span class="menu">Preferences › Language Checking</span> (an OpenOffice/LibreOffice thesaurus such as <code>th_en_US_v2.dat</code>); double-click a synonym to put it in place of the word. Without a database it opens the macOS Dictionary app, which includes a thesaurus.</li>
   <li><span class="menu">Tools › Find Repetitions</span> lists words repeated close together (see <a href="window.html#repetitions">Repetitions</a>).</li>
   <li>macOS adds AutoFill, Start Dictation and Emoji &amp; Symbols to the Edit menu.</li>
 </ul>
 
-<footer class="pager"><a class="prev" href="structure.html">← Structure and Files browsers</a><a class="next" href="restructure.html">Restructuring a book →</a></footer>
+<h2 id="version-control">Version control</h2>
+<p>MasterTex works with Git or Subversion (<span class="menu">Preferences › SVN/GIT</span>). With <strong>Use SVN/Git revisions</strong> on, every save of a file that is in a working copy is committed, so each save is a version you can go back to. The commands are in <span class="menu">Tools › Version Control</span>:</p>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td>Commit All…</td><td class="wrap">Saves every file, then commits all changes of the project with the message you type.</td></tr>
+<tr><td>Update from Server</td><td class="wrap"><code>git pull --ff-only</code> or <code>svn update</code>. Open files without unsaved changes show the new text.</td></tr>
+<tr><td>Push to Server</td><td class="wrap"><code>git push</code>. If the repository has no remote yet, the server address from the Preferences becomes <code>origin</code>.</td></tr>
+<tr><td>Show Status</td><td class="wrap">The changed files.</td></tr>
+<tr><td>File History…</td><td class="wrap">The revisions of the current file. Select one to see what it changed; <strong>Compare with Saved File</strong> shows the differences to the file now; <strong>Restore This Version…</strong> puts its text in the editor (nothing is saved, and Undo brings your text back).</td></tr>
+<tr><td>Initialize Repository…</td><td class="wrap">Creates a Git repository in the project folder.</td></tr>
+</table></div>
+<p>The user name, password and passkey of the Preferences answer the questions of <code>git</code>, <code>ssh</code> and <code>svn</code> (HTTPS password, SSH key passphrase). They are read from the Keychain when needed and never written to a file. With Git, the computer's own Git setup (SSH keys, the macOS credential helper) also works.</p>
+
+<footer class="pager"><a class="prev" href="structure.html">← Structure and Files browsers</a><a class="next" href="review.html">Reviewing →</a></footer>
 </main>
 </div>
 </body>

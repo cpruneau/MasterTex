@@ -1,6 +1,8 @@
 #include "PreferencesDialog.h"
 
 #include "Preferences.h"
+#include "Review.h"
+#include "Spelling.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -78,6 +80,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) : QDialog(parent)
     buildLanguage();
     buildPdf();
     buildVcs();
+    buildReview();
     buildBuild();
 
     auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply
@@ -666,18 +669,26 @@ void PreferencesDialog::buildEditor()
     f->addRow(check(Prefs::AllowFolding, tr("Allow folding")));
     f->addRow(check(Prefs::FoldingGutter, tr("Show folding gutter")));
 
-    group(page, tr("Inline checking"), &f, true);
+    group(page, tr("Inline checking"), &f);
     auto *grid = new QWidget;
     auto *g = new QHBoxLayout(grid);
     g->setContentsMargins(0, 0, 0, 0);
-    g->addWidget(check(Prefs::CheckSpelling, tr("Spelling")));
-    g->addWidget(check(Prefs::CheckGrammar, tr("Grammar")));
+    QCheckBox *spelling = check(Prefs::CheckSpelling, tr("Spelling"));
+    if (!Spelling::available()) spelling->setToolTip(tr("Needs the macOS spell checker"));
+    g->addWidget(spelling);
+    QCheckBox *grammar = check(Prefs::CheckGrammar, tr("Grammar"));
+    grammar->setToolTip(tr(kPendingNote));
+    g->addWidget(grammar);
     g->addWidget(check(Prefs::CheckCitations, tr("Citations")));
     g->addWidget(check(Prefs::CheckRefs, tr("References")));
     g->addWidget(check(Prefs::CheckSyntax, tr("Syntax")));
     g->addWidget(check(Prefs::CheckPackages, tr("Packages")));
     g->addStretch();
     f->addRow(grid);
+    f->addRow(QString(), grayNote(tr("Problems are underlined in the editor; point at one to read it. Spelling uses "
+                                     "the dictionary in Language Checking; right-click a word for suggestions. "
+                                     "Syntax: \\begin/\\end that don't match, unclosed or extra braces. Packages: "
+                                     "\\usepackage names that kpsewhich cannot find. Grammar checking is not active yet.")));
     page->addStretch();
 }
 
@@ -837,8 +848,15 @@ void PreferencesDialog::buildCompletion()
     group(page, tr("While typing"), &f);
     f->addRow(check(Prefs::AutoMathDelims, tr("Auto insert closing math delimiters ($…$, \\(…\\), \\[…\\])")));
 
-    group(page, tr("Command completion"), &f, true);
+    group(page, tr("Command completion"), &f);
     f->addRow(check(Prefs::AutoComplete, tr("Auto complete commands and environments")));
+#ifdef Q_OS_MACOS
+    f->addRow(QString(), grayNote(tr("The list opens as you type \\ and two letters, \\begin{, \\ref{, \\cite{ or "
+                                     "\\usepackage{. Control-Space opens it at any time.")));
+#else
+    f->addRow(QString(), grayNote(tr("The list opens as you type \\ and two letters, \\begin{, \\ref{, \\cite{ or "
+                                     "\\usepackage{. Ctrl+Space opens it at any time.")));
+#endif
     f->addRow(check(Prefs::AutoReplace, tr("Auto replace LaTeX commands (e.g. \\alpha → α in the editor view)")));
     f->addRow(tr("Preferred set:"),
               combo(Prefs::PreferredSet, {{"LaTeX (standard)", tr("LaTeX (standard)")},
@@ -847,6 +865,8 @@ void PreferencesDialog::buildCompletion()
                                           {"Beamer", tr("Beamer presentations")}}, true));
     f->addRow(check(Prefs::TooltipHelp, tr("Tooltip help for commands")));
     f->addRow(check(Prefs::TooltipPreview, tr("Tooltip preview of math and images")));
+    f->addRow(QString(), grayNote(tr("Symbols replace \\alpha, \\leq … only on screen; the line with the cursor "
+                                     "shows the commands. Math previews are typeset with the project's preamble.")));
     page->addStretch();
 }
 
@@ -858,12 +878,11 @@ void PreferencesDialog::buildLanguage()
     QVBoxLayout *page = newPage(tr("Language Checking"));
     QFormLayout *f;
 
-    // Hunspell dictionaries the system already has, plus common languages.
-    QStringList dicts;
-    for (const QString &dir : {QDir::homePath() + "/Library/Spelling", QString("/Library/Spelling"),
-                               QString("/usr/share/hunspell")})
-        for (const QString &d : QDir(dir).entryList({"*.dic"})) dicts << d.chopped(4);
-    for (const char *c : {"en_US", "en_GB", "fr_FR", "de_DE", "es_ES", "it_IT", "pt_BR", "nl_NL"}) dicts << c;
+    // The languages of the macOS spell checker; elsewhere common languages.
+    QStringList dicts = Spelling::languages();
+    if (dicts.isEmpty())
+        for (const char *c : {"en_US", "en_GB", "fr_FR", "de_DE", "es_ES", "it_IT", "pt_BR", "nl_NL"}) dicts << c;
+    if (!dicts.contains(Prefs::text(Prefs::Dictionary))) dicts.prepend(Prefs::text(Prefs::Dictionary));
     dicts.removeDuplicates();
     QList<QPair<QString, QString>> dictItems, langItems;
     for (const QString &d : dicts) {
@@ -873,11 +892,14 @@ void PreferencesDialog::buildLanguage()
         langItems << qMakePair(d, label);
     }
 
-    group(page, tr("Dictionaries and thesaurus"), &f, true);
+    group(page, tr("Dictionaries and thesaurus"), &f);
     f->addRow(tr("Default dictionary:"), combo(Prefs::Dictionary, dictItems, true));
     f->addRow(tr("Additional dictionary:"),
               fileField(Prefs::ExtraDict, tr("Additional Dictionary"), tr("Word lists (*.dic *.txt);;All files (*)")));
+    f->addRow(QString(), grayNote(tr("A word list, one word per line, always accepted. “Add to Dictionary” writes "
+                                     "here when it is set (keep it with your book), otherwise to the macOS user dictionary.")));
     f->addRow(tr("Default language:"), combo(Prefs::DefaultLang, langItems, true));
+    f->addRow(QString(), grayNote(tr("Language for grammar checking (not active yet).")));
     f->addRow(tr("Thesaurus database:"),
               fileField(Prefs::ThesaurusDb, tr("Thesaurus Database"), tr("Thesaurus (*.dat *.idx *.txt);;All files (*)")));
     f->addRow(QString(), grayNote(tr("Without a thesaurus database, Tools > Thesaurus uses the macOS Dictionary app.")));
@@ -996,8 +1018,9 @@ void PreferencesDialog::buildPdf()
     f->addRow(check(Prefs::PdfBorder, tr("Show a border around pages")));
     f->addRow(check(Prefs::PdfShadow, tr("Show a shadow under pages")));
 
-    group(page, tr("Tools"), &f, true);
+    group(page, tr("Tools"), &f);
     f->addRow(tr("Magnifier size:"), spin(Prefs::Magnifier, 100, 800, tr(" px")));
+    f->addRow(QString(), grayNote(tr("Press and hold on a page to magnify it.")));
     auto *laser = new QWidget;
     auto *lh = new QHBoxLayout(laser);
     lh->setContentsMargins(0, 0, 0, 0);
@@ -1005,7 +1028,9 @@ void PreferencesDialog::buildPdf()
     lh->addWidget(colorButton(Prefs::LaserColor));
     lh->addStretch();
     f->addRow(tr("Presentation laser pointer:"), laser);
+    f->addRow(QString(), grayNote(tr("Switch the laser pointer on and off with the ● button of the PDF pane.")));
     f->addRow(check(Prefs::AutoHideBars, tr("Auto-hide toolbars")));
+    f->addRow(QString(), grayNote(tr("The PDF pane's toolbar appears when the mouse is near its top edge.")));
     page->addStretch();
 }
 
@@ -1016,7 +1041,7 @@ void PreferencesDialog::buildVcs()
 {
     QVBoxLayout *page = newPage(tr("SVN/GIT"));
     QFormLayout *f;
-    group(page, tr("Version control"), &f, true);
+    group(page, tr("Version control"), &f);
     f->addRow(tr("System:"), combo(Prefs::VcsKind, {{"git", "Git"}, {"svn", "Subversion (SVN)"}}));
     f->addRow(tr("Server address:"), line(Prefs::VcsServer, tr("https://… or git@host:repo.git")));
     f->addRow(check(Prefs::VcsRevisions, tr("Use SVN/Git revisions (commit on save, browse history)")));
@@ -1024,6 +1049,56 @@ void PreferencesDialog::buildVcs()
     f->addRow(tr("Password:"), secretField(Secrets::VcsPassword));
     f->addRow(tr("Passkey:"), secretField(Secrets::VcsPasskey));
     f->addRow(QString(), grayNote(tr("Passwords and keys are kept in the macOS Keychain, not in the preferences file.")));
+    f->addRow(QString(), grayNote(tr("With revisions on, each save of a file in a Git or SVN working copy is committed. "
+                                     "Tools > Version Control has Commit All, Update, Push, Status and File History. "
+                                     "The server address is used as the Git remote “origin” when the repository has none; "
+                                     "the password and passkey answer the prompts of git and ssh (HTTPS password, SSH key passphrase).")));
+    page->addStretch();
+}
+
+// ---------------------------------------------------------------------------
+// Review (suggested changes and comments)
+
+void PreferencesDialog::buildReview()
+{
+    QVBoxLayout *page = newPage(tr("Review"));
+    QFormLayout *f;
+    group(page, tr("Editing"), &f);
+    f->addRow(tr("When a file is opened:"),
+              combo(Prefs::ReviewMode, {{"applied", tr("Edits are applied (normal editing)")},
+                                        {"suggestions", tr("Edits are suggestions (Track Changes on)")}}));
+    f->addRow(QString(), grayNote(tr("Review > Track Changes switches the current file between the two.")));
+    f->addRow(tr("Author:"), line(Prefs::ReviewAuthor, tr("Your Git user name or login name")));
+    f->addRow(QString(), grayNote(tr("The name written with your changes and comments. Leave it empty to use "
+                                     "Git's user.name (or your login name).")));
+    f->addRow(check(Prefs::ReviewAutoShow, tr("Show the review pane when a file with suggestions or comments is shown")));
+
+    group(page, tr("Bubbles in the review pane"), &f);
+    f->addRow(tr("Font:"), fontCombo(Prefs::ReviewFont, tr("System font"), nullptr));
+    f->addRow(tr("Size:"), spin(Prefs::ReviewFontSize, 8, 24, tr(" pt")));
+    QList<QPair<QString, QString>> palettes;
+    for (const QString &p : Review::paletteNames()) palettes << qMakePair(p, tr(p.toUtf8().constData()));
+    QComboBox *pal = combo(Prefs::ReviewPalette, palettes);
+    auto *swatches = new QLabel;
+    auto show = [pal, swatches]() {
+        QString html;
+        for (const QColor &c : Review::palette(pal->currentData().toString()))
+            html += QString("<span style='color:%1; font-size:16pt'>●</span> ").arg(c.name());
+        swatches->setText(html);
+    };
+    connect(pal, &QComboBox::currentIndexChanged, this, show);
+    show();
+    auto *row = new QWidget;
+    auto *rl = new QHBoxLayout(row);
+    rl->setContentsMargins(0, 0, 0, 0);
+    rl->addWidget(pal);
+    rl->addWidget(swatches, 1);
+    f->addRow(tr("Author colors:"), row);
+    auto *forget = new QPushButton(tr("Forget Who Had Which Color"));
+    connect(forget, &QPushButton::clicked, this, []() { Review::forgetColors(); });
+    f->addRow(QString(), forget);
+    f->addRow(QString(), grayNote(tr("The first author seen gets the first color, the next one the second, and so on. "
+                                     "Text and bubbles of each author are shown in their color.")));
     page->addStretch();
 }
 

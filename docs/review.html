@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reviewing: suggestions and comments — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="review.html" aria-current="page">Reviewing</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Reviewing: suggestions and comments</h1>
+<p class="lead">Co-authors can propose changes instead of making them, and comment on the text. Proposed changes and comments are stored in the <code>.tex</code> file itself as LaTeX comments, so they travel with Git or Subversion and LaTeX compiles the file as usual.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#two-ways-of-editing">Two ways of editing</a></li><li><a href="#the-review-pane">The review pane</a></li><li><a href="#accepting-and-rejecting">Accepting and rejecting</a></li><li><a href="#comments">Comments</a></li><li><a href="#in-the-file">In the file</a></li><li><a href="#working-together">Working together</a></li><li><a href="#settings">Settings</a></li></ul></nav>
+
+<h2 id="two-ways-of-editing">Two ways of editing</h2>
+<p>A file is edited in one of two ways:</p>
+<ul>
+  <li><strong>Edits are applied</strong> — normal editing, the default.</li>
+  <li><strong>Edits are suggestions</strong> — <span class="menu">Review › Track Changes</span> <kbd>⇧⌘E</kbd>. Everything you type, delete or replace is recorded as a suggested change, with your name and the time. The status bar shows <strong>Tracking changes</strong> in red.</li>
+</ul>
+<p>Track Changes is switched for each file. Which way a file starts when it is opened is set in <span class="menu">Preferences › Review</span>.</p>
+<p>In the editor, suggested text is shown in its author's color and underlined; a small ▼ marks where text was deleted. Changes are recorded in whole words: changing one letter of “playing” records “playing → plying”, not a single letter.</p>
+<div class="note"><p>Edits inside LaTeX comments, inside verbatim text and inside commented text (see <a href="#comments">Comments</a>) are always applied, never tracked.</p></div>
+
+<h2 id="the-review-pane">The review pane</h2>
+<p><span class="menu">View › Review Pane</span> <kbd>⌥⇧⌘R</kbd> shows the pane left of the editor. Each change and comment of the file is a bubble beside its line, joined to its place in the text by a line with an arrow. A bubble shows</p>
+<ul>
+  <li>who made the change and when, in that author's color;</li>
+  <li>the old text struck through and the new text (or “Inserted:” / “Deleted:”);</li>
+  <li><strong>Accept</strong> and <strong>Reject</strong> (for a comment: <strong>Remove</strong>).</li>
+</ul>
+<p>The bubble of the change at the cursor is the current one: it has a stronger frame and is always shown. Click a bubble to put the cursor on its change. When a file with suggestions or comments is shown for the first time, the pane opens by itself (this can be turned off in the Preferences).</p>
+
+<h2 id="accepting-and-rejecting">Accepting and rejecting</h2>
+<div class="tablewrap"><table>
+<tr><th>Command</th><th>Shortcut</th><th>Does</th></tr>
+<tr><td><span class="menu">Review › Previous Change</span> / <span class="menu">Next Change</span></td><td><kbd>⌥⇧⌘↑</kbd> / <kbd>⌥⇧⌘↓</kbd></td><td class="wrap">Moves the cursor to the previous or next change or comment; the pane shows its bubble.</td></tr>
+<tr><td><span class="menu">Review › Accept Change</span></td><td><kbd>⌥⇧⌘A</kbd></td><td class="wrap">Keeps the new text; the change disappears.</td></tr>
+<tr><td><span class="menu">Review › Reject Change</span></td><td><kbd>⌥⇧⌘X</kbd></td><td class="wrap">Puts the old text back.</td></tr>
+<tr><td><span class="menu">Review › Accept All Changes</span> / <span class="menu">Reject All Changes</span></td><td></td><td class="wrap">Every change of the file (comments stay).</td></tr>
+</table></div>
+<p>The same commands are in the <strong>Review</strong> toolbar, in the bubbles, and in the editor's context menu (right-click on a change). Accepting and rejecting are ordinary edits: <span class="menu">Edit › Undo</span> takes them back and <span class="menu">Redo</span> does them again. Undo and Redo are never recorded as suggestions.</p>
+
+<h2 id="comments">Comments</h2>
+<p>Select the text you want to comment on, then right-click it and choose <strong>Add Comment…</strong>, or choose <span class="menu">Review › Add Comment…</span> <kbd>⌥⇧⌘C</kbd>. The text is highlighted and a bubble opens in the review pane: type the comment and click <strong>Post</strong>, or <strong>Cancel</strong> to drop it. Commented text is shown on a light background in the author's color; the comment stays attached to the text when you edit it. <strong>Remove</strong> in the bubble, or <span class="menu">Review › Remove Comment</span>, deletes the comment (the text stays).</p>
+
+<h2 id="in-the-file">In the file</h2>
+<p>A suggestion is written where it happens, as a LaTeX comment ending its line, followed by the proposed text on the next line:</p>
+<pre><code>Albert was %From: playing, To: thinking, A: Pruneau, Time: 2026-12-16 19:05
+thinking about physics.</code></pre>
+<p>TeX drops the comment and its line break, so the PDF shows the <strong>proposed</strong> text: “Albert was thinking about physics.” Rejecting puts “playing” back. A comment looks like this:</p>
+<pre><code>We measure %Comment: which flow?, On: the flow, A: Pruneau, Time: 2026-12-16 19:07
+the flow here.</code></pre>
+<ul>
+  <li>Line breaks inside the old or new text are written as <code>⏎</code>.</li>
+  <li>Spaces at the start of the new text stand just before the <code>%</code>, because TeX ignores spaces at the start of a line.</li>
+  <li>A deletion just before a line break includes the line break, so that the marker never leaves an empty line (which would start a new paragraph).</li>
+  <li>A change never starts between a backslash and its command name (<code>\%</code> would be a percent sign).</li>
+</ul>
+<p>In MasterTex the markers are hidden; the editor keeps the cursor out of them, and Backspace or Delete next to one acts on the text beside it. Changes and comments are saved with the file. If a file was edited elsewhere so that the text after a marker no longer matches it, the marker is underlined in red and its bubble offers <strong>Remove Marker</strong>.</p>
+
+<h2 id="working-together">Working together</h2>
+<p>Because everything is in the <code>.tex</code> files, sharing works through Git or Subversion: commit and push your suggestions and comments (<span class="menu">Tools › Version Control</span>), and your co-authors see them, with your name and color, after they update. Set your name in <span class="menu">Preferences › Review › Author</span>; without one, MasterTex uses Git's <code>user.name</code>.</p>
+
+<h2 id="settings">Settings</h2>
+<p><span class="menu">Preferences › Review</span>: how files start (edits applied or suggestions), the author name, showing the pane by itself, the font and size of the bubbles, and the palette of author colors. The first author seen gets the first color of the palette, the next author the second, and so on; <strong>Forget Who Had Which Color</strong> starts the assignment again.</p>
+
+<footer class="pager"><a class="prev" href="editing.html">← Editing</a><a class="next" href="restructure.html">Restructuring a book →</a></footer>
+</main>
+</div>
+</body>
+</html>
