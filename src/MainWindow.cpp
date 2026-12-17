@@ -265,6 +265,8 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
         if (error && isActiveWindow()) QMessageBox::warning(this, tr("Version Control"), text);
     });
 
+    m_liveLabel = new QLabel(this);
+    statusBar()->addPermanentWidget(m_liveLabel);
     m_trackLabel = new QLabel(this);
     m_trackLabel->setStyleSheet("color: #c0392b; font-weight: bold;");
     m_trackLabel->setToolTip(tr("Track Changes is on for this file: your edits are suggestions (Review menu)"));

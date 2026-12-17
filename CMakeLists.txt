@@ -122,6 +122,52 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Live collaboration (Collaborate menu, mastertex-hub). Needs Qt Network and
+# Rust's cargo (https://rustup.rs) to build Yrs, the CRDT that merges edits.
+# Without them MasterTex builds without live collaboration.
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin")
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Network)
+if(CARGO_EXECUTABLE AND Qt6Network_FOUND)
+    set(YRS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/yrs)
+    set(YRS_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/yrs)
+    set(YRS_LIB ${YRS_TARGET_DIR}/release/${CMAKE_STATIC_LIBRARY_PREFIX}yrs${CMAKE_STATIC_LIBRARY_SUFFIX})
+    file(GLOB YRS_SOURCES ${YRS_DIR}/src/*.rs)
+    add_custom_command(OUTPUT ${YRS_LIB}
+        COMMAND ${CARGO_EXECUTABLE} build --release --lib --manifest-path ${YRS_DIR}/Cargo.toml --target-dir ${YRS_TARGET_DIR}
+        DEPENDS ${YRS_DIR}/Cargo.toml ${YRS_DIR}/Cargo.lock ${YRS_SOURCES}
+        COMMENT "Building Yrs (Rust) for live collaboration"
+        VERBATIM)
+    add_custom_target(yrs_build DEPENDS ${YRS_LIB})
+    add_library(yrs STATIC IMPORTED)
+    set_target_properties(yrs PROPERTIES
+        IMPORTED_LOCATION ${YRS_LIB}
+        INTERFACE_INCLUDE_DIRECTORIES ${YRS_DIR}/include)
+    add_dependencies(yrs yrs_build)
+    if(APPLE)
+        set_property(TARGET yrs PROPERTY INTERFACE_LINK_LIBRARIES
+            "-framework CoreFoundation" "-framework Security" "-framework SystemConfiguration" iconv)
+    elseif(UNIX)
+        set_property(TARGET yrs PROPERTY INTERFACE_LINK_LIBRARIES pthread dl m)
+    endif()
+
+    # The merging engine and the hub (no widgets): shared by MasterTex and mastertex-hub.
+    add_library(mastertex_live STATIC src/LiveDoc.cpp src/LiveDoc.h src/LiveHub.cpp src/LiveHub.h src/LiveProtocol.h)
+    target_link_libraries(mastertex_live PUBLIC Qt6::Core Qt6::Network yrs)
+
+    target_sources(MasterTex PRIVATE src/LiveSession.cpp src/LiveSession.h)
+    target_link_libraries(MasterTex PRIVATE mastertex_live)
+    target_compile_definitions(MasterTex PRIVATE MASTERTEX_HAS_LIVE)
+
+    # The always-on hub for a server: mastertex-hub --project <folder>
+    add_executable(mastertex-hub src/HubMain.cpp)
+    target_link_libraries(mastertex-hub PRIVATE mastertex_live)
+    message(STATUS "MasterTex: live collaboration enabled (cargo: ${CARGO_EXECUTABLE})")
+else()
+    message(WARNING "MasterTex: live collaboration disabled. It needs Rust's cargo (install with "
+                    "\"curl https://sh.rustup.rs -sSf | sh\") and Qt Network.")
+endif()
+
+# ---------------------------------------------------------------------------
 # Bundling: `cmake --install build --prefix dist` copies MasterTex.app into dist/
 # and puts the Qt frameworks and plugins it needs inside the bundle
 # (Contents/Frameworks, Contents/PlugIns), so it runs on a Mac without Qt.
@@ -138,3 +184,15 @@ qt_generate_deploy_app_script(
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${mastertex_deploy_script})
+
+# Tests (off by default): cmake -DMASTERTEX_TESTS=ON …, then run build/livetest
+option(MASTERTEX_TESTS "Build the test programs" OFF)
+if(MASTERTEX_TESTS AND TARGET mastertex_live)
+    add_executable(livetest tests/livetest.cpp src/LiveSession.cpp src/DocumentManager.cpp src/Review.cpp src/Preferences.cpp)
+    target_include_directories(livetest PRIVATE src)
+    target_link_libraries(livetest PRIVATE mastertex_live Qt6::Widgets)
+    target_compile_definitions(livetest PRIVATE MASTERTEX_HAS_LIVE)
+    if(APPLE)
+        set_target_properties(livetest PROPERTIES MACOSX_BUNDLE FALSE)
+    endif()
+endif()

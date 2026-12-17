@@ -7,6 +7,9 @@
 #include "Preferences.h"
 #include "Project.h"
 #include "Review.h"
+#ifdef MASTERTEX_HAS_LIVE
+#include "LiveSession.h"
+#endif
 #include "Spelling.h"
 
 #include <QAbstractItemView>
@@ -1987,11 +1990,34 @@ void CodeEditor::contextMenuEvent(QContextMenuEvent *e)
 
 void CodeEditor::undoEdit()
 {
+#ifdef MASTERTEX_HAS_LIVE
+    // In a live session, Undo reverts only your own edits (never a collaborator's).
+    int caret = -1;
+    if (LiveSession::instance()->undo(document(), &caret)) {
+        if (caret >= 0) {
+            QTextCursor c = textCursor();
+            c.setPosition(qBound(0, caret, document()->characterCount() - 1));
+            setTextCursor(c);
+        }
+        return;
+    }
+#endif
     Review::Model::withoutTracking(document(), [this]() { undo(); });
 }
 
 void CodeEditor::redoEdit()
 {
+#ifdef MASTERTEX_HAS_LIVE
+    int caret = -1;
+    if (LiveSession::instance()->redo(document(), &caret)) {
+        if (caret >= 0) {
+            QTextCursor c = textCursor();
+            c.setPosition(qBound(0, caret, document()->characterCount() - 1));
+            setTextCursor(c);
+        }
+        return;
+    }
+#endif
     Review::Model::withoutTracking(document(), [this]() { redo(); });
 }
 

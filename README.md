@@ -11,6 +11,12 @@ The user manual is in [`docs/`](docs/index.html): plain HTML pages, no build ste
 ## Build on macOS
 
 You need Qt 6 (6.4 or newer), CMake, and the Xcode command-line tools (`xcode-select --install`).
+For live collaboration you also need Rust, which builds the bundled Yrs CRDT library
+(`third_party/yrs`) the first time; without it MasterTex builds without the Collaborate menu:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # then open a new terminal
+```
 
 ```sh
 cd ~/Developer/MasterTex
@@ -191,6 +197,11 @@ a base `Figures/` → Classic, otherwise FreeStyle).
 | `src/MainWindow.*` | Windows, menus, toolbars, docks, build |
 | `src/CodeEditor.*`, `src/LatexHighlighter.*` | Editor with line numbers and LaTeX highlighting |
 | `src/Wizards.*`, `src/SymbolPanel.*`, `src/SettingsDialog.*` | Wizards, symbol panes, settings |
+| `src/Review.*`, `src/ReviewPane.*` | Suggested changes and comments, the review pane |
+| `src/LiveDoc.*`, `src/LiveProtocol.h`, `src/LiveHub.*` | Live collaboration: CRDT document (Yrs), wire protocol, hub |
+| `src/LiveSession.*`, `src/HubMain.cpp` | The session in the app; the `mastertex-hub` server program |
+| `third_party/yrs/` | Vendored Yrs C bindings (yffi, MIT), built with cargo |
+| `design/collaboration-plan.md` | Plan for collaboration phases 1–4 |
 
 ## Next milestones (proposed)
 

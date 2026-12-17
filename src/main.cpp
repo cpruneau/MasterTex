@@ -1,3 +1,6 @@
+#ifdef MASTERTEX_HAS_LIVE
+#include "LiveSession.h"
+#endif
 #include "MainWindow.h"
 #include "Preferences.h"
 #include "Project.h"
@@ -66,5 +69,9 @@ int main(int argc, char *argv[])
 
     const QStringList args = parser.positionalArguments();
     MainWindow::newWindow(args.isEmpty() ? QString() : QFileInfo(args.first()).absoluteFilePath());
+#ifdef MASTERTEX_HAS_LIVE
+    // A live session saves its files and its state before MasterTex quits.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, []() { LiveSession::instance()->flush(); });
+#endif
     return app.exec();
 }

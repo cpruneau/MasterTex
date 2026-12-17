@@ -163,6 +163,7 @@ QTextDocument *DocumentManager::acquire(const QString &path, QString *error)
     connect(doc, &QTextDocument::contentsChanged, this, [this, doc]() {
         emit documentTextChanged(m_paths.value(doc));
     });
+    emit documentOpened(doc, key);
     return doc;
 }
 

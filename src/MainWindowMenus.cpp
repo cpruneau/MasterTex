@@ -30,7 +30,10 @@
 #include <QSignalBlocker>
 #include <QMenu>
 #include <QMenuBar>
+#include <QFileDialog>
+#include <QHBoxLayout>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -697,6 +700,8 @@ void MainWindow::createOtherMenus()
     review->addAction(m_a["reviewComment"]);
     review->addAction(m_a["reviewRemoveComment"]);
 
+    createLiveMenu();
+
     m_viewMenu = menuBar()->addMenu(tr("&View"));
     for (QDockWidget *d : findChildren<QDockWidget *>()) m_viewMenu->addAction(d->toggleViewAction());
     m_viewMenu->addSeparator();
@@ -908,3 +913,209 @@ void MainWindow::updateReviewState()
         m_a["reviewPane"]->setChecked(true);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Collaborate menu: live sessions (phase 1: trusted networks, no login)
+
+#ifdef MASTERTEX_HAS_LIVE
+#include "LiveSession.h"
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QStandardPaths>
+
+void MainWindow::createLiveMenu()
+{
+    QMenu *menu = menuBar()->addMenu(tr("&Collaborate"));
+    auto *session = LiveSession::instance();
+
+    menu->addAction(act(tr("Host Live Session…"), QKeySequence(), [this, session]() {
+        if (!ensureProject()) return;
+        if (session->isActive()) {
+            QMessageBox::information(this, tr("Host Live Session"), tr("A live session is already running. Leave it first."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Host Live Session"));
+        auto *form = new QFormLayout(&dlg);
+        auto *name = new QLineEdit(Review::author());
+        auto *port = new QSpinBox;
+        port->setRange(1024, 65535);
+        port->setValue(Live::kDefaultPort);
+        form->addRow(tr("Project:"), new QLabel(QDir::toNativeSeparators(m_project->rootDir())));
+        form->addRow(tr("Your name:"), name);
+        form->addRow(tr("Port:"), port);
+        auto *note = new QLabel(tr("Others join this computer with Collaborate › Join Live Session. "
+                                   "Live sessions don't have passwords yet: use this only on a network you trust "
+                                   "(or through a VPN)."));
+        note->setWordWrap(true);
+        note->setStyleSheet("color: gray;");
+        form->addRow(note);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        buttons->button(QDialogButtonBox::Ok)->setText(tr("Start"));
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        if (dlg.exec() != QDialog::Accepted || !saveAll()) return;
+        LiveHub::Options o;
+        o.projectDir = m_project->rootDir();
+        o.masterFile = QDir(m_project->rootDir()).relativeFilePath(m_project->masterFile());
+        o.port = quint16(port->value());
+        QString error;
+        if (!session->host(o, name->text().trimmed().isEmpty() ? Review::author() : name->text().trimmed(), &error)) {
+            QMessageBox::warning(this, tr("Host Live Session"), error);
+            return;
+        }
+        QStringList where;
+        for (const QString &a : LiveHub::localAddresses()) where << QString("%1:%2").arg(a).arg(session->hub()->port());
+        QMessageBox::information(this, tr("Live Session Started"),
+                                 tr("%1 is shared. Others can join at:\n\n%2")
+                                     .arg(session->hub()->projectName(), where.isEmpty() ? tr("(no network found)") : where.join("\n")));
+    }));
+
+    menu->addAction(act(tr("Join Live Session…"), QKeySequence(), [this, session]() {
+        if (session->isActive()) {
+            QMessageBox::information(this, tr("Join Live Session"), tr("A live session is already running. Leave it first."));
+            return;
+        }
+        QSettings settings;
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Join Live Session"));
+        auto *form = new QFormLayout(&dlg);
+        auto *address = new QLineEdit(settings.value("live/lastAddress").toString());
+        address->setPlaceholderText(tr("host:port, e.g. 192.168.1.20:7799"));
+        auto *name = new QLineEdit(Review::author());
+        const QString defaultFolder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/MasterTex Live";
+        auto *folder = new QLineEdit(settings.value("live/folder", defaultFolder).toString());
+        auto *browse = new QPushButton(tr("Choose…"));
+        auto *row = new QWidget;
+        auto *rl = new QHBoxLayout(row);
+        rl->setContentsMargins(0, 0, 0, 0);
+        rl->addWidget(folder, 1);
+        rl->addWidget(browse);
+        connect(browse, &QPushButton::clicked, &dlg, [&dlg, folder]() {
+            const QString d = QFileDialog::getExistingDirectory(&dlg, tr("Folder for Live Projects"), folder->text());
+            if (!d.isEmpty()) folder->setText(d);
+        });
+        form->addRow(tr("Hub address:"), address);
+        form->addRow(tr("Your name:"), name);
+        form->addRow(tr("Keep the project in:"), row);
+        auto *note = new QLabel(tr("The project is copied into a folder named after it, and kept up to date while "
+                                   "you are connected. Work done offline is merged when you join again."));
+        note->setWordWrap(true);
+        note->setStyleSheet("color: gray;");
+        form->addRow(note);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        buttons->button(QDialogButtonBox::Ok)->setText(tr("Join"));
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        if (dlg.exec() != QDialog::Accepted) return;
+        QString host = address->text().trimmed();
+        quint16 port = Live::kDefaultPort;
+        const int colon = int(host.lastIndexOf(':'));
+        if (colon > 0 && !host.contains(']') ) {
+            port = quint16(host.mid(colon + 1).toUInt());
+            host = host.left(colon);
+        }
+        if (host.isEmpty() || port == 0) {
+            QMessageBox::warning(this, tr("Join Live Session"), tr("Enter the hub's address, e.g. 192.168.1.20:7799."));
+            return;
+        }
+        settings.setValue("live/lastAddress", address->text().trimmed());
+        settings.setValue("live/folder", folder->text());
+        LiveSession::JoinOptions o;
+        o.host = host;
+        o.port = port;
+        o.name = name->text().trimmed().isEmpty() ? Review::author() : name->text().trimmed();
+        o.folder = folder->text();
+        // Open the project once it has arrived.
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = connect(session, &LiveSession::ready, this, [this, conn](const QString &master) {
+            disconnect(*conn);
+            if (master.isEmpty()) {
+                statusBar()->showMessage(tr("Joined, but the hub has no master file."), 6000);
+                return;
+            }
+            if (!m_project) setProject(master);
+            else MainWindow::newWindow(master);
+        });
+        statusBar()->showMessage(tr("Joining %1…").arg(address->text().trimmed()));
+        session->join(o);
+    }));
+    menu->addSeparator();
+    menu->addAction(act(tr("Session Info…"), QKeySequence(), [this, session]() {
+        if (!session->isActive()) {
+            QMessageBox::information(this, tr("Live Session"), tr("No live session. Use Collaborate › Host or Join."));
+            return;
+        }
+        const QStringList peers = session->peers();
+        QString state;
+        switch (session->state()) {
+        case LiveSession::State::Online: state = tr("connected"); break;
+        case LiveSession::State::Connecting: state = tr("connecting…"); break;
+        case LiveSession::State::Reconnecting: state = tr("disconnected, retrying… (your edits are kept and merge when it reconnects)"); break;
+        default: state = tr("off"); break;
+        }
+        QString text = tr("Project: %1\nFolder: %2\nHub: %3 (%4)\n\nIn the session: %5")
+                           .arg(session->projectName(), QDir::toNativeSeparators(session->folder()),
+                                session->isHosting() ? tr("this computer, port %1").arg(session->hub()->port()) : session->address(),
+                                state, peers.isEmpty() ? tr("nobody") : peers.join(", "));
+        if (session->isHosting()) {
+            QStringList where;
+            for (const QString &a : LiveHub::localAddresses()) where << QString("%1:%2").arg(a).arg(session->hub()->port());
+            text += tr("\n\nOthers can join at: %1").arg(where.join(", "));
+        }
+        QMessageBox::information(this, tr("Live Session"), text);
+    }));
+    menu->addAction(act(tr("Leave Session"), QKeySequence(), [this, session]() {
+        if (!session->isActive()) return;
+        if (session->isHosting()
+            && QMessageBox::question(this, tr("Leave Session"),
+                                     tr("You are hosting this session: leaving ends it for everyone. Continue?"))
+                   != QMessageBox::Yes)
+            return;
+        session->leave();
+        statusBar()->showMessage(tr("Left the live session. The files stay in %1.").arg(QDir::toNativeSeparators(session->folder())), 6000);
+    }));
+
+    connect(session, &LiveSession::stateChanged, this, &MainWindow::updateLiveState);
+    connect(session, &LiveSession::peersChanged, this, &MainWindow::updateLiveState);
+    connect(session, &LiveSession::message, this, [this](const QString &text, bool error) {
+        if (!isActiveWindow()) return;
+        if (error) QMessageBox::warning(this, tr("Live Session"), text);
+        else statusBar()->showMessage(text, 5000);
+    });
+    updateLiveState();
+}
+
+void MainWindow::updateLiveState()
+{
+    auto *s = LiveSession::instance();
+    if (!m_liveLabel) return;
+    switch (s->state()) {
+    case LiveSession::State::Off:
+        m_liveLabel->clear();
+        break;
+    case LiveSession::State::Connecting:
+        m_liveLabel->setStyleSheet("color: #b7791f;");
+        m_liveLabel->setText(tr("Live: connecting…"));
+        break;
+    case LiveSession::State::Reconnecting:
+        m_liveLabel->setStyleSheet("color: #b7791f;");
+        m_liveLabel->setText(tr("Live: offline, retrying…"));
+        break;
+    case LiveSession::State::Online: {
+        m_liveLabel->setStyleSheet("color: #2f855a; font-weight: bold;");
+        const QStringList others = s->peers();
+        m_liveLabel->setText(tr("● Live (%n)", nullptr, int(others.size())));
+        m_liveLabel->setToolTip(others.join("\n"));
+        break;
+    }
+    }
+}
+#else
+void MainWindow::createLiveMenu() {}
+void MainWindow::updateLiveState() {}
+#endif

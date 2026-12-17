@@ -58,6 +58,8 @@ private:
     void createOtherMenus();
     void createVcsMenu(QMenu *menu);       // Tools > Version Control
     void createReviewActions();            // Review menu and toolbar
+    void createLiveMenu();                 // Collaborate menu (live sessions)
+    void updateLiveState();                // status bar: who is in the live session
     void updateReviewState();              // Track Changes check mark and status for the current file
     void createToolBars();
     void createDocks();
@@ -141,6 +143,7 @@ private:
     ReviewPane *m_review = nullptr;
     QSplitter *m_centerSplit = nullptr;
     QLabel *m_trackLabel = nullptr;
+    QLabel *m_liveLabel = nullptr;
     QMetaObject::Connection m_trackConn;
     QPointer<Project> m_project;
     QTabWidget *m_tabs = nullptr;

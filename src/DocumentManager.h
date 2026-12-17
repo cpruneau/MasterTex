@@ -47,6 +47,8 @@ public:
     void discardAutosave(const QString &path);
 
 signals:
+    // A file was loaded into a new document (live sessions attach to it).
+    void documentOpened(QTextDocument *doc, const QString &path);
     void documentTextChanged(const QString &path);
     void documentSaved(const QString &path);
     void documentRenamed(const QString &oldPath, const QString &newPath);

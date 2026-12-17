@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live collaboration — MasterTex manual</title>
+<link rel="icon" href="images/mastertex-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="images/mastertex-wordmark.svg" alt="MasterTex" height="34"></a>
+  <span class="tag">User manual</span>
+</header>
+<div class="layout">
+<nav class="side" aria-label="Manual">
+<ul>
+<li><a href="index.html">Overview</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="layouts.html">Project layouts</a></li>
+<li><a href="window.html">The main window</a></li>
+<li><a href="structure.html">Structure and Files browsers</a></li>
+<li><a href="editing.html">Editing</a></li>
+<li><a href="review.html">Reviewing</a></li>
+<li><a href="collaborate.html" aria-current="page">Live collaboration</a></li>
+<li><a href="restructure.html">Restructuring a book</a></li>
+<li><a href="book-tools.html">Book-wide tools</a></li>
+<li><a href="building.html">Compiling and the PDF</a></li>
+<li><a href="menus.html">Menu reference</a></li>
+<li><a href="shortcuts.html">Keyboard shortcuts</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Live collaboration</h1>
+<p class="lead">Several people can work on the same book at the same time and see each other's typing as it happens. One computer runs a <em>hub</em> that holds the shared project; everyone else joins it. Edits made while disconnected are merged when you reconnect, and nobody's work is overwritten.</p>
+<nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#hosting">Hosting a session</a></li><li><a href="#joining">Joining a session</a></li><li><a href="#while-connected">While you are connected</a></li><li><a href="#offline">Working offline</a></li><li><a href="#hub-server">A hub that is always on</a></li><li><a href="#notes">Notes and limits</a></li></ul></nav>
+
+<h2 id="before-you-start">Before you start</h2>
+<div class="note"><p><strong>Trusted networks only, for now.</strong> This first version has no passwords, invitations or encryption: anyone who can reach the hub's address can join and edit. Use it on your own network, or over a VPN. Invitations by email and roles (owner, editor, reviewer) are planned next.</p></div>
+<p>The <span class="menu">Collaborate</span> menu is there when MasterTex was built with Rust installed (see the README). Everyone in a session needs it.</p>
+<p>The shared files are the <code>.tex</code>, <code>.bib</code>, style and other text files of the project, and its figures. The compiled PDF, the <code>build</code> folders and hidden folders are not shared: each person compiles their own copy.</p>
+
+<h2 id="hosting">Hosting a session</h2>
+<ol>
+  <li>Open the project, then choose <span class="menu">Collaborate › Host Live Session…</span>.</li>
+  <li>Check your name (it is shown to the others) and the port (7799 by default), then click <strong>Start</strong>. Open files are saved first.</li>
+  <li>MasterTex shows the addresses the others can use, such as <code>192.168.1.20:7799</code>. Send one to your co-authors.</li>
+</ol>
+<p>You keep working in your own project folder as usual. The hub runs inside your MasterTex, so the session ends when you leave it or quit. For a session that keeps going when your computer is off, see <a href="#hub-server">A hub that is always on</a>.</p>
+
+<h2 id="joining">Joining a session</h2>
+<ol>
+  <li>Choose <span class="menu">Collaborate › Join Live Session…</span>.</li>
+  <li>Type the hub's address (<code>host:port</code>), your name, and where to keep the project (by default <code>Documents/MasterTex Live</code>).</li>
+  <li>Click <strong>Join</strong>. The project is copied into a folder named after it, and opens once everything has arrived (in a new window if this one already has a project).</li>
+</ol>
+<p>Next time, join again with the same folder: only what changed is sent.</p>
+
+<h2 id="while-connected">While you are connected</h2>
+<ul>
+  <li>The status bar shows <strong>● Live</strong> in green with the number of people; point at it to see who they are. <span class="menu">Collaborate › Session Info…</span> shows the project, the folder, the hub and everyone in the session.</li>
+  <li>Edits from the others appear in your editor as they type, also in files you have open. Files you don't have open are updated on disk.</li>
+  <li>Your copy is saved for you a moment after each change, so there is nothing to save by hand.</li>
+  <li><span class="menu">Edit › Undo</span> undoes <em>your</em> edits only, never someone else's.</li>
+  <li>Track Changes works as usual: with it on, your edits reach the others as suggestions they can accept or reject (see <a href="review.html">Reviewing</a>).</li>
+  <li><span class="menu">Collaborate › Leave Session</span> disconnects. Your files stay where they are. If you are the host, leaving ends the session for everyone.</li>
+</ul>
+
+<h2 id="offline">Working offline</h2>
+<p>If the connection drops, the status bar shows <strong>Live: offline, retrying…</strong> and you can keep typing. MasterTex reconnects by itself every few seconds; your edits and everyone else's are then merged, character by character. Two people editing the same sentence both keep their words.</p>
+
+<h2 id="hub-server">A hub that is always on</h2>
+<p>So co-authors can work while your computer is off, run the hub on a computer that stays on (a server in your department, a small cloud machine). The <code>mastertex-hub</code> program does this without a window. It is built next to the app: <code>build-release/mastertex-hub</code> after <code>./deploy.sh</code>, or <code>build/mastertex-hub</code>. On a Linux server, build MasterTex there the same way (Qt, CMake and Rust) and use the <code>mastertex-hub</code> it produces.</p>
+<pre><code>mastertex-hub --project /path/to/book            # port 7799
+mastertex-hub --project /path/to/book --port 8000 --master main.tex</code></pre>
+<div class="tablewrap"><table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><code>--project</code></td><td class="wrap">The project folder to share (required).</td></tr>
+<tr><td><code>--port</code></td><td class="wrap">Port to listen on; 7799 by default.</td></tr>
+<tr><td><code>--master</code></td><td class="wrap">The master file, relative to the project; found automatically otherwise.</td></tr>
+<tr><td><code>--data</code></td><td class="wrap">Where the hub keeps its state; <code>&lt;project&gt;/.mastertex-live/hub</code> by default.</td></tr>
+<tr><td><code>--no-write</code></td><td class="wrap">Don't write the merged text back into the project folder.</td></tr>
+<tr><td><code>--listen</code></td><td class="wrap">Address to listen on (all addresses by default).</td></tr>
+</table></div>
+<p>The hub prints the addresses to join and logs who comes and goes. It keeps the session's state, so after a restart everyone continues where they left off. If a file was changed outside the session while the hub was stopped (with <code>git pull</code>, say), that change is taken in as an edit when the hub starts.</p>
+
+<h2 id="notes">Notes and limits</h2>
+<ul>
+  <li>Git and Subversion still work: commit from the host's project folder (or the hub's) as usual. The <code>.mastertex-live</code> folder holds session state and is ignored by Git.</li>
+  <li>Figures are shared when the session starts; a figure added later reaches the others the next time they join.</li>
+  <li>Adding, renaming or deleting files during a session is not shared yet.</li>
+  <li>Everyone should use the same version of MasterTex; the hub refuses a version it does not understand.</li>
+</ul>
+
+<footer class="pager"><a class="prev" href="review.html">← Reviewing</a><a class="next" href="restructure.html">Restructuring a book →</a></footer>
+</main>
+</div>
+</body>
+</html>
