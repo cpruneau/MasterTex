@@ -178,9 +178,15 @@ install(TARGETS MasterTex
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+# Qt 6.5 renamed this option; Qt 6.4 (Ubuntu 24.04's packages) only knows the old name.
+if(Qt6_VERSION VERSION_LESS 6.5)
+    set(MASTERTEX_DEPLOY_OUTPUT FILENAME_VARIABLE)
+else()
+    set(MASTERTEX_DEPLOY_OUTPUT OUTPUT_SCRIPT)
+endif()
 qt_generate_deploy_app_script(
     TARGET MasterTex
-    OUTPUT_SCRIPT mastertex_deploy_script
+    ${MASTERTEX_DEPLOY_OUTPUT} mastertex_deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${mastertex_deploy_script})
