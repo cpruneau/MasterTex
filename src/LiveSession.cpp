@@ -1,3 +1,8 @@
+/**
+ * @file LiveSession.cpp
+ * @brief Implementation of the live session client.
+ */
+
 #include "LiveSession.h"
 
 #include "DocumentManager.h"
@@ -15,6 +20,11 @@
 
 namespace {
 
+/**
+ * @brief The text of a document with normal line breaks.
+ *
+ * @param doc Document.
+ */
 QString rawText(const QTextDocument *doc)
 {
     QString t = doc->toRawText();
@@ -22,6 +32,12 @@ QString rawText(const QTextDocument *doc)
     return t;
 }
 
+/**
+ * @brief Reads a UTF-8 file with normal line breaks.
+ *
+ * @param path File to read.
+ * @param[out] exists Set to whether it could be read; may be null.
+ */
 QString readText(const QString &path, bool *exists = nullptr)
 {
     QFile f(path);
@@ -33,6 +49,13 @@ QString readText(const QString &path, bool *exists = nullptr)
     return t;
 }
 
+/**
+ * @brief Writes a file atomically, creating its folder.
+ *
+ * @param path File to write.
+ * @param bytes Content.
+ * @return False on failure.
+ */
 bool writeFile(const QString &path, const QByteArray &bytes)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -42,8 +65,13 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     return f.commit();
 }
 
-// Applies changes from the session to an editor's document: not tracked as
-// review suggestions, not sent back, not on the document's undo stack.
+/**
+ * @brief Applies changes from the session to an editor's document: not tracked as review
+ *        suggestions, not sent back, not on the document's undo stack.
+ *
+ * @param doc Document.
+ * @param changes Changes in the order to apply them.
+ */
 void applyToDocument(QTextDocument *doc, const QList<LiveDoc::Change> &changes)
 {
     doc->setProperty("mtLiveRemote", true);

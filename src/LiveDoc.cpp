@@ -1,3 +1,8 @@
+/**
+ * @file LiveDoc.cpp
+ * @brief Implementation of the shared text on top of the Yrs C interface.
+ */
+
 #include "LiveDoc.h"
 
 extern "C" {
@@ -13,6 +18,12 @@ const char kLocal[] = "local";
 const char kRemote[] = "remote";
 const char kObserver[] = "mastertex";
 
+/**
+ * @brief Copies a buffer returned by Yrs and frees it.
+ *
+ * @param data Buffer.
+ * @param length Its length.
+ */
 QByteArray takeBinary(char *data, uint32_t length)
 {
     QByteArray out(data, int(length));

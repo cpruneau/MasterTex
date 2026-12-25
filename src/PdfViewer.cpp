@@ -1,3 +1,8 @@
+/**
+ * @file PdfViewer.cpp
+ * @brief Implementation of the PDF pane and of the SyncTeX searches.
+ */
+
 #include "PdfViewer.h"
 #include "DocumentManager.h"
 #include "Preferences.h"
@@ -31,18 +36,24 @@ const int kSpacing = 12;   // between pages, pixels
 // ---------------------------------------------------------------------------
 // Canvas: lays out all pages vertically, paints only the visible ones.
 
+/** @brief The scrolled area that draws the pages, the magnifier and the laser pointer. */
 class PdfCanvas : public QWidget {
 public:
+    /**
+     * @brief Creates the canvas.
+     *
+     * @param viewer Viewer it belongs to.
+     */
     explicit PdfCanvas(PdfViewer *viewer) : QWidget(viewer), m_viewer(viewer)
     {
         setMouseTracking(false);
         setCursor(Qt::ArrowCursor);
     }
 
-    QVector<QRectF> pageRects;   // pixel rectangles in canvas coordinates
-    QHash<int, QImage> cache;    // page -> rendered image at the current zoom
+    QVector<QRectF> pageRects;   ///< pixel rectangles in canvas coordinates
+    QHash<int, QImage> cache;    ///< page -> rendered image at the current zoom
     int highlightPage = -1;
-    QRectF highlightRect;        // in PDF points
+    QRectF highlightRect;        ///< in PDF points
     QTimer highlightTimer;
 
     // Magnifier: while the mouse button is held on a page
@@ -50,12 +61,17 @@ public:
     QPointF magPos;
     int magPage = -1;
     qreal magFactor = 2.0;
-    QImage magImage;             // the page at magFactor times the zoom
+    QImage magImage;             ///< the page at magFactor times the zoom
     // Laser pointer
     bool laser = false;
     QPointF laserPos;
     bool laserVisible = false;
 
+    /**
+     * @brief Switches the laser pointer.
+     *
+     * @param on True to switch it on.
+     */
     void setLaser(bool on)
     {
         laser = on;
@@ -64,9 +80,17 @@ public:
         updateTracking();
         update();
     }
+    /** @brief Follows the mouse without a pressed button only when something needs it. */
     void updateTracking() { setMouseTracking(laser || autoHide); }
     bool autoHide = false;
 
+    /**
+     * @brief Places the pages one below the other.
+     *
+     * @param doc PDF.
+     * @param zoom Pixels per PDF point.
+     * @param viewportWidth Width available.
+     */
     void layoutPages(QPdfDocument *doc, qreal zoom, int viewportWidth)
     {
         pageRects.clear();
@@ -84,6 +108,11 @@ public:
         update();
     }
 
+    /**
+     * @brief Zero-based page at a position, or -1.
+     *
+     * @param p Position on the canvas.
+     */
     int pageAt(const QPointF &p) const
     {
         for (int i = 0; i < pageRects.size(); ++i)
@@ -92,6 +121,11 @@ public:
     }
 
 protected:
+    /**
+     * @brief Draws the visible pages, rendering those not in the cache.
+     *
+     * @param ev Event.
+     */
     void paintEvent(QPaintEvent *ev) override
     {
         QPainter p(this);
@@ -131,12 +165,18 @@ protected:
         if (laser && laserVisible) paintLaser(p);
     }
 
+    /** @brief The area of the magnifier. */
     QRectF magnifierRect() const
     {
         const qreal s = qBound(100, Prefs::number(Prefs::Magnifier), 800);
         return QRectF(magPos.x() - s / 2, magPos.y() - s / 2, s, s);
     }
 
+    /**
+     * @brief Draws the magnifier.
+     *
+     * @param p Painter.
+     */
     void paintMagnifier(QPainter &p)
     {
         if (magPage < 0 || magPage >= pageRects.size()) return;
@@ -175,12 +215,18 @@ protected:
         p.drawEllipse(target);
     }
 
+    /** @brief The area of the laser pointer, glow included. */
     QRectF laserRect() const
     {
         const qreal s = qBound(4, Prefs::number(Prefs::LaserSize), 80);
         return QRectF(laserPos.x() - s, laserPos.y() - s, 2 * s, 2 * s);   // with the glow
     }
 
+    /**
+     * @brief Draws the laser pointer.
+     *
+     * @param p Painter.
+     */
     void paintLaser(QPainter &p)
     {
         const qreal s = qBound(4, Prefs::number(Prefs::LaserSize), 80);
@@ -205,6 +251,11 @@ protected:
         p.restore();
     }
 
+    /**
+     * @brief Cmd-click jumps to the source; press and hold opens the magnifier.
+     *
+     * @param e Event.
+     */
     void mousePressEvent(QMouseEvent *e) override
     {
         // Cmd-click on macOS (Ctrl elsewhere) jumps to the source.
@@ -228,6 +279,11 @@ protected:
         QWidget::mousePressEvent(e);
     }
 
+    /**
+     * @brief Moves the magnifier or the laser pointer.
+     *
+     * @param e Event.
+     */
     void mouseMoveEvent(QMouseEvent *e) override
     {
         if (autoHide) m_viewer->mouseNearTop(mapTo(m_viewer, e->position().toPoint()).y());
@@ -252,6 +308,11 @@ protected:
         QWidget::mouseMoveEvent(e);
     }
 
+    /**
+     * @brief Closes the magnifier.
+     *
+     * @param e Event.
+     */
     void mouseReleaseEvent(QMouseEvent *e) override
     {
         if (magnifying && e->button() == Qt::LeftButton) {
@@ -265,6 +326,11 @@ protected:
         QWidget::mouseReleaseEvent(e);
     }
 
+    /**
+     * @brief Hides the laser pointer.
+     *
+     * @param e Event.
+     */
     void leaveEvent(QEvent *e) override
     {
         if (laserVisible) {
@@ -274,12 +340,22 @@ protected:
         QWidget::leaveEvent(e);
     }
 
+    /**
+     * @brief Jumps to the source.
+     *
+     * @param e Event.
+     */
     void mouseDoubleClickEvent(QMouseEvent *e) override
     {
         if (e->button() == Qt::LeftButton) jump(e->position());
     }
 
 private:
+    /**
+     * @brief Asks the viewer for the source of a position.
+     *
+     * @param pos Position on the canvas.
+     */
     void jump(const QPointF &pos)
     {
         const int page = pageAt(pos);
@@ -288,6 +364,11 @@ private:
         m_viewer->inverseSearch(page, pt);
     }
 
+    /**
+     * @brief Drops rendered pages far from the current one when more than 24 are kept.
+     *
+     * @param around Zero-based page to keep.
+     */
     void trimCache(int around)
     {
         if (cache.size() <= 24) return;
@@ -600,6 +681,12 @@ void PdfViewer::updatePageLabel()
 // ---------------------------------------------------------------------------
 // SyncTeX
 
+/**
+ * @brief Reads the first record of synctex output.
+ *
+ * @param out Output with "Key:value" lines.
+ * @return Key -> value.
+ */
 static QHash<QString, QString> parseSynctex(const QString &out)
 {
     // Takes the first record of "Key:value" lines.
@@ -613,6 +700,13 @@ static QHash<QString, QString> parseSynctex(const QString &out)
     return rec;
 }
 
+/**
+ * @brief Runs the synctex program.
+ *
+ * @param args Arguments.
+ * @param[out] error Reason of a failure.
+ * @return Its output.
+ */
 static QString runSynctex(const QStringList &args, QString *error)
 {
     const QString synctex = Prefs::findProgram("synctex");

@@ -1,3 +1,8 @@
+/**
+ * @file MainWindow.cpp
+ * @brief Implementation of the main window: panes, files, building and document-wide commands.
+ */
+
 #include "MainWindow.h"
 
 #include "CodeEditor.h"
@@ -70,9 +75,15 @@ enum { FileRole = Qt::UserRole + 1, LineRole };
 // 1 warning, 2 info, 3 bad box (overfull/underfull \hbox or \vbox).
 enum { SevError = 0, SevWarning = 1, SevInfo = 2, SevBadBox = 3 };
 
-// Filters offered by the radio buttons above the Issues list.
+/** @brief Filters offered by the radio buttons above the Issues list. */
 enum IssueFilter { ShowAll = 0, ShowErrors, ShowErrorsWarnings, ShowWarnings, ShowBadBoxes };
 
+/**
+ * @brief Tells whether the Issues pane shows a severity.
+ *
+ * @param filter IssueFilter value.
+ * @param sev Severity of the issue.
+ */
 static bool issueVisible(int filter, int sev)
 {
     switch (filter) {
@@ -84,6 +95,7 @@ static bool issueVisible(int filter, int sev)
     }
 }
 
+/** @brief Extensions of the files the file browser opens in the editor. */
 static const QSet<QString> &textExtensions()
 {
     static const QSet<QString> s = {"tex", "bib", "sty", "cls", "txt", "md", "cfg", "bst", "bbx", "cbx",
@@ -92,14 +104,22 @@ static const QSet<QString> &textExtensions()
 }
 
 
-// A floating window holding an undocked editor. Its close button docks the
-// editor back into the tabs instead of closing the file.
+/**
+ * @brief A floating window holding an undocked editor.
+ *
+ * Its close button docks the editor back into the tabs instead of closing the file.
+ */
 class EditorDock : public QDockWidget {
 public:
     using QDockWidget::QDockWidget;
     std::function<void()> onClose;
 
 protected:
+    /**
+     * @brief Docks the editor back instead of closing the window.
+     *
+     * @param e Event.
+     */
     void closeEvent(QCloseEvent *e) override
     {
         e->ignore();
@@ -107,8 +127,13 @@ protected:
     }
 };
 
-// The master file for a .tex file: a "% !TEX root = ..." line wins; otherwise the
-// file itself if it contains \documentclass; otherwise empty.
+/**
+ * @brief The master file for a .tex file: a "\% !TEX root = ..." line wins; otherwise the file
+ *        itself if it contains \\documentclass; otherwise empty.
+ *
+ * @param path Path of the file.
+ * @param text Text of the file.
+ */
 static QString masterFileFor(const QString &path, const QString &text)
 {
     if (!path.endsWith(".tex", Qt::CaseInsensitive)) return QString();

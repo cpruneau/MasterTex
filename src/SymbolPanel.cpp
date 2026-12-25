@@ -1,3 +1,8 @@
+/**
+ * @file SymbolPanel.cpp
+ * @brief Implementation of the symbol pane and its symbol tables.
+ */
+
 #include "SymbolPanel.h"
 
 #include <QGridLayout>

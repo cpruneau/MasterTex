@@ -1,3 +1,8 @@
+/**
+ * @file Vcs.cpp
+ * @brief Implementation of the version control commands.
+ */
+
 #include "Vcs.h"
 
 #include "DocumentManager.h"
@@ -26,7 +31,11 @@
 
 namespace {
 
-// The helper git and ssh call for a user name, password or passphrase.
+/**
+ * @brief Writes the helper that git and ssh call for a user name, password or passphrase.
+ *
+ * @return Path of the script. It holds no secrets; it prints environment variables.
+ */
 QString askpassScript()
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -51,17 +60,27 @@ QString askpassScript()
     return path;
 }
 
+/**
+ * @brief Tells from Git's output that there was nothing to commit.
+ *
+ * @param out Output of `git commit`.
+ */
 bool nothingToCommit(const QString &out)
 {
     return out.contains("nothing to commit") || out.contains("no changes added to commit")
            || out.contains("nothing added to commit");
 }
 
-// Colors for diff output in the history dialog.
+/** @brief Colors for diff output in the history dialog. */
 class DiffHighlighter : public QSyntaxHighlighter {
 public:
     using QSyntaxHighlighter::QSyntaxHighlighter;
 protected:
+    /**
+     * @brief Colors one line of a diff.
+     *
+     * @param t Text of the line.
+     */
     void highlightBlock(const QString &t) override
     {
         QTextCharFormat f;

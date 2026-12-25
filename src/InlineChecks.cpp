@@ -1,3 +1,8 @@
+/**
+ * @file InlineChecks.cpp
+ * @brief Implementation of the package and syntax checks.
+ */
+
 #include "InlineChecks.h"
 
 #include "Preferences.h"
@@ -82,6 +87,7 @@ void PackageCheck::next()
 
 namespace {
 
+/** @brief Environments whose content is not checked. */
 const QSet<QString> &verbatimEnvironments()
 {
     static const QSet<QString> s = {"verbatim", "verbatim*", "Verbatim", "Verbatim*", "BVerbatim", "lstlisting",
@@ -89,6 +95,11 @@ const QSet<QString> &verbatimEnvironments()
     return s;
 }
 
+/**
+ * @brief Index of the first unescaped \% of a line, or -1.
+ *
+ * @param line One line of LaTeX.
+ */
 int commentStart(const QString &line)
 {
     for (int k = 0; k < line.size(); ++k) {

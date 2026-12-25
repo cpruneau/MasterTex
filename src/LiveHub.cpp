@@ -1,3 +1,8 @@
+/**
+ * @file LiveHub.cpp
+ * @brief Implementation of the live session server.
+ */
+
 #include "LiveHub.h"
 
 #include "LiveDoc.h"
@@ -15,6 +20,12 @@
 
 namespace {
 
+/**
+ * @brief Reads a UTF-8 file with normal line breaks.
+ *
+ * @param path File to read.
+ * @return The text, empty on failure.
+ */
 QString readText(const QString &path)
 {
     QFile f(path);
@@ -24,6 +35,13 @@ QString readText(const QString &path)
     return t;
 }
 
+/**
+ * @brief Writes a file atomically, creating its folder.
+ *
+ * @param path File to write.
+ * @param bytes Content.
+ * @return False on failure.
+ */
 bool writeFile(const QString &path, const QByteArray &bytes)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -33,7 +51,13 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     return f.commit();
 }
 
-// A file in the folder that holds the master document: \documentclass … \begin{document}.
+/**
+ * @brief A file in the folder that holds the master document: \\documentclass … \\begin{document}.
+ *
+ * @param dir Project folder.
+ * @param texFiles Paths relative to it.
+ * @return The master file; main.tex is preferred. Empty if there is none.
+ */
 QString findMaster(const QString &dir, const QStringList &texFiles)
 {
     QString best;
@@ -143,6 +167,11 @@ void LiveHub::stop()
 
 // Loads the saved state of every document, then takes in what changed on disk
 // while the hub was not running (a Git pull, an edit on the server …).
+/**
+ * @brief Fingerprint of a text, to notice changes made on disk.
+ *
+ * @param text Text.
+ */
 static QByteArray hashOf(const QString &text)
 {
     return QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha1).toHex();

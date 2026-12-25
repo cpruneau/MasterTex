@@ -1,4 +1,7 @@
-// macOS spell checking with NSSpellChecker (the checker TextEdit and Mail use).
+/**
+ * @file Spelling_mac.mm
+ * @brief MacOS spell checking with NSSpellChecker (the checker TextEdit and Mail use).
+ */
 #include "Spelling.h"
 
 #import <AppKit/AppKit.h>

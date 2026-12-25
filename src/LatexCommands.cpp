@@ -1,3 +1,8 @@
+/**
+ * @file LatexCommands.cpp
+ * @brief The built-in command tables and the search for commands defined in the project.
+ */
+
 #include "LatexCommands.h"
 
 #include "DocumentManager.h"
@@ -15,15 +20,18 @@ namespace LatexCommands {
 
 namespace {
 
+/** @brief Groups of commands, combined as a bit mask. */
 enum Set { Std = 1, Ams = 2, Tikz = 4, Beamer = 8 };
 
+/** @brief One row of the built-in tables. */
 struct Raw {
     const char *name;
-    const char *snippet;   // nullptr: same as name
+    const char *snippet;   ///< nullptr: same as name
     const char *help;
     int set;
 };
 
+/** @brief The table of built-in commands. */
 const QList<Raw> &rawCommands()
 {
     static const QList<Raw> l = {
@@ -190,6 +198,7 @@ const QList<Raw> &rawCommands()
     return l;
 }
 
+/** @brief The table of built-in environments; the snippet is their content. */
 const QList<Raw> &rawEnvironments()
 {
     static const QList<Raw> l = {
@@ -240,6 +249,7 @@ const QList<Raw> &rawEnvironments()
     return l;
 }
 
+/** @brief The groups chosen in Preferences > Completion. */
 int preferredMask()
 {
     const QString s = Prefs::text(Prefs::PreferredSet);
@@ -249,7 +259,12 @@ int preferredMask()
     return Std;
 }
 
-// Groups the project uses: \usepackage{amsmath}, {tikz}, \documentclass{beamer} …
+/**
+ * @brief Groups the project uses: \\usepackage{amsmath}, {tikz}, \\documentclass{beamer} ….
+ *
+ * @param project The open project; may be null.
+ * @return Bit mask of Set values.
+ */
 int projectMask(Project *project)
 {
     if (!project) return 0;
@@ -266,6 +281,13 @@ int projectMask(Project *project)
     return mask;
 }
 
+/**
+ * @brief Turns the rows of the chosen groups into commands.
+ *
+ * @param raw Table.
+ * @param env True if the rows are environments.
+ * @param mask Groups wanted.
+ */
 QList<Command> build(const QList<Raw> &raw, bool env, int mask)
 {
     QList<Command> out;
@@ -279,13 +301,18 @@ QList<Command> build(const QList<Raw> &raw, bool env, int mask)
     return out;
 }
 
-// Rebuilt when the set of groups changes.
+/** @brief Commands of the current groups; rebuilt when the groups change. */
 struct Cache {
     int mask = -1;
     QList<Command> commands, environments;
     QHash<QString, QString> help;
 };
 
+/**
+ * @brief The commands for a set of groups.
+ *
+ * @param mask Groups wanted.
+ */
 Cache &cache(int mask)
 {
     static Cache c;
@@ -300,18 +327,28 @@ Cache &cache(int mask)
     return c;
 }
 
+/** @brief Commands defined in one project; `dirty` when the project has changed since. */
 struct UserCache {
     QPointer<Project> project;
     bool dirty = true;
     QList<UserCommand> list;
 };
 
+/** @brief The commands defined in each open project. */
 QHash<Project *, UserCache> &userCaches()
 {
     static QHash<Project *, UserCache> h;
     return h;
 }
 
+/**
+ * @brief Finds the commands and environments a file defines.
+ *
+ * @param file Path of the file, stored with each definition.
+ * @param text Text of the file.
+ * @param[in,out] out Receives the definitions.
+ * @param[in,out] seen Names found already; they are skipped.
+ */
 void scanDefinitions(const QString &file, const QString &text, QList<UserCommand> *out, QSet<QString> *seen)
 {
     static const QRegularExpression cmd(

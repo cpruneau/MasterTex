@@ -1,3 +1,8 @@
+/**
+ * @file Shortcuts.cpp
+ * @brief Implementation of the shortcut handling.
+ */
+
 #include "Shortcuts.h"
 
 #include <QAction>
@@ -14,6 +19,11 @@ namespace {
 
 const char *kKey = "shortcuts/overrides";
 
+/**
+ * @brief The text of a menu item without its shortcut and mnemonic marks.
+ *
+ * @param text Text of the action.
+ */
 QString clean(QString text)
 {
     // "&Save As…\tCtrl+S" -> "Save As…"; "&&" is a literal ampersand.
@@ -24,6 +34,15 @@ QString clean(QString text)
     return text.trimmed();
 }
 
+/**
+ * @brief Collects the items of a menu and its submenus.
+ *
+ * @param menu Menu to read; skipped if its "mtNoShortcuts" property is set.
+ * @param path Titles of the menus above it.
+ * @param[in,out] out Receives the items.
+ * @param[in,out] seen Ids used so far, to keep them unique.
+ * @param tag Also store the id and the built-in shortcuts on each action.
+ */
 void walk(QMenu *menu, QStringList path, QList<Entry> &out, QSet<QString> &seen, bool tag)
 {
     if (menu->property("mtNoShortcuts").toBool()) return;
@@ -51,6 +70,11 @@ void walk(QMenu *menu, QStringList path, QList<Entry> &out, QSet<QString> &seen,
     }
 }
 
+/**
+ * @brief Converts shortcuts from their stored form.
+ *
+ * @param list Texts in Qt's portable format.
+ */
 QList<QKeySequence> fromStrings(const QStringList &list)
 {
     QList<QKeySequence> keys;
@@ -61,6 +85,11 @@ QList<QKeySequence> fromStrings(const QStringList &list)
     return keys;
 }
 
+/**
+ * @brief Converts shortcuts to their stored form.
+ *
+ * @param keys Shortcuts.
+ */
 QStringList toStrings(const QList<QKeySequence> &keys)
 {
     QStringList list;
@@ -69,6 +98,12 @@ QStringList toStrings(const QList<QKeySequence> &keys)
     return list;
 }
 
+/**
+ * @brief Gives every item of a menu bar the user's shortcut, or else its built-in one.
+ *
+ * @param bar Menu bar.
+ * @param map Item id -> shortcuts.
+ */
 void apply(QMenuBar *bar, const QMap<QString, QList<QKeySequence>> &map)
 {
     for (const Entry &e : collect(bar)) {

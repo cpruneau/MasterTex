@@ -1,0 +1,45 @@
+/**
+@mainpage MasterTex developer documentation
+
+MasterTex is a LaTeX editor for documents of any kind and size, written in C++17 with Qt 6.
+This reference describes its source code. The user manual is in the `docs/` folder.
+
+@section parts Main parts
+
+Part | Where to start
+---- | --------------
+Application and main window | main.cpp, MainWindow
+Open files, saving, autosave | DocumentManager
+Model of a multi-file document | Project, ProjectData
+Editor, highlighting, completion | CodeEditor, LatexHighlighter, LatexCommands
+Checks while typing, previews | PackageCheck, SyntaxCheck, MathPreview, Spelling, Thesaurus
+Structure browser and symbols | StructurePanel, SymbolPanel
+Restructuring, with journal and undo | Restructure, RestructureDialog, MissingFileDialog
+Document-wide replace, labels, checks | BookTools, ReplaceAllDialog, RebaseDialog, ChecksPanel
+Track Changes and comments | Review, ReviewPane
+Live collaboration | LiveSession, LiveHub, LiveDoc, LiveProtocol.h
+PDF pane and SyncTeX | PdfViewer
+Version control | Vcs
+Settings and shortcuts | Prefs, Preferences, Secrets, PreferencesDialog, Shortcuts
+
+@section flow How the parts work together
+
+- **One document per file.** DocumentManager keeps one text document for each open file. Every
+  editor that shows the file, in any window, uses the same one.
+- **A live model.** Project follows the inclusions from the master file and reads the open
+  documents, so it includes unsaved text. The structure browser, completion and inline checks
+  all use it.
+- **Plans before changes.** Every document-wide change is first worked out as a
+  Restructure::Plan. Restructure::apply() carries it out and keeps a journal, from which
+  Restructure::undo() restores the files.
+- **Review marks are text.** Review keeps suggestions and comments in the .tex file as LaTeX
+  comments, so they travel with the file.
+- **Shared text merges.** In a live session each text file is a LiveDoc. LiveSession connects it
+  to the editor and to the hub (LiveHub), which passes edits on.
+
+@section programs Programs
+
+- `MasterTex` is the editor (main.cpp).
+- `mastertex-hub` is the always-on server for live sessions (HubMain.cpp).
+- `livetest.cpp` holds the automated tests of live collaboration.
+*/

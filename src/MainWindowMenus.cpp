@@ -1,5 +1,8 @@
-// Menus of the main window: File, Edit, LaTeX, Math, Wizards, Bibliography,
-// Macros, Tools, View, Options, Help (and Preferences in the macOS app menu).
+/**
+ * @file MainWindowMenus.cpp
+ * @brief Menus of the main window: File, Edit, LaTeX, Math, Wizards, Bibliography, Macros, Tools,
+ *        View, Options, Help (and Preferences in the macOS app menu).
+ */
 
 #include "MainWindow.h"
 
@@ -48,8 +51,13 @@
 
 namespace {
 
-// Build icons drawn in colour, so they stay visible on light and dark toolbars.
+/** @brief Build icons drawn in colour, so they stay visible on light and dark toolbars. */
 enum class BuildIcon { Run, RunAll, Stop, Pdf };
+/**
+ * @brief Draws one of the build icons.
+ *
+ * @param kind Icon to draw.
+ */
 QIcon buildIcon(BuildIcon kind)
 {
     QPixmap pm(64, 64);

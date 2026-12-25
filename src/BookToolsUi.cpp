@@ -1,3 +1,9 @@
+/**
+ * @file BookToolsUi.cpp
+ * @brief Implementation of the Replace in All Files and Rebase Labels dialogs and of the Checks
+ *        pane.
+ */
+
 #include "BookToolsUi.h"
 
 #include <QApplication>
@@ -17,11 +23,25 @@
 
 enum { FileRole = Qt::UserRole + 1, LineRole, IndexRole };
 
+/**
+ * @brief A path relative to the folder of the master file.
+ *
+ * @param master Path of the master file.
+ * @param p Absolute path.
+ */
 static QString relTo(const QString &master, const QString &p)
 {
     return QDir(QFileInfo(master).absolutePath()).relativeFilePath(p);
 }
 
+/**
+ * @brief Calls a function when the user activates or double-clicks an item that has a source
+ *        location.
+ *
+ * @param t Tree to watch.
+ * @param owner Object that owns the connections.
+ * @param jump Receives the file and the 1-based line.
+ */
 static void connectJump(QTreeWidget *t, QObject *owner, std::function<void(const QString &, int)> jump)
 {
     auto go = [jump](QTreeWidgetItem *it) {

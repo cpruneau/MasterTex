@@ -1,3 +1,8 @@
+/**
+ * @file Project.cpp
+ * @brief Implementation of the project model and of the LaTeX parser that fills it.
+ */
+
 #include "Project.h"
 #include "Preferences.h"
 #include "DocumentManager.h"
@@ -10,6 +15,7 @@
 // ---------------------------------------------------------------------------
 // Registry: one Project per master file, shared by all windows.
 
+/** @brief The open projects, keyed by normalized master file path. */
 static QHash<QString, Project *> &registry()
 {
     static QHash<QString, Project *> r;
@@ -74,6 +80,14 @@ void Project::reparse()
     emit changed();
 }
 
+/**
+ * @brief Finds an image in the project folder or one of the \\graphicspath folders.
+ *
+ * @param root Folder of the master file.
+ * @param gpath Folders from \\graphicspath, relative to root.
+ * @param written The path as written in \\includegraphics.
+ * @return Absolute path of the image, or an empty string if it is not found.
+ */
 static QString resolveGraphicIn(const QString &root, const QStringList &gpath, const QString &written)
 {
     static const QStringList exts = {"", ".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg"};
@@ -99,8 +113,10 @@ QString Project::resolveGraphic(const QString &written) const
 
 namespace {
 
+/** @brief Outline kind and level of a sectioning command. */
 struct SectionCmd { EntryKind kind; int level; };
 
+/** @brief Sectioning commands (without the backslash) with their outline kind and level. */
 const QHash<QString, SectionCmd> &sectionCommands()
 {
     static const QHash<QString, SectionCmd> m = {
@@ -114,6 +130,7 @@ const QHash<QString, SectionCmd> &sectionCommands()
     return m;
 }
 
+/** @brief Commands that refer to a label, without the backslash. */
 const QSet<QString> &refCommands()
 {
     static const QSet<QString> s = {"ref", "eqref", "pageref", "autoref", "nameref", "cref", "Cref",
@@ -121,6 +138,7 @@ const QSet<QString> &refCommands()
     return s;
 }
 
+/** @brief Commands that cite bibliography keys, without the backslash. */
 const QSet<QString> &citeCommands()
 {
     static const QSet<QString> s = {"cite", "citep", "citet", "citealp", "citealt", "citeauthor",
@@ -130,6 +148,7 @@ const QSet<QString> &citeCommands()
     return s;
 }
 
+/** @brief Environments treated as figures or tables. */
 const QSet<QString> &floatEnvs()
 {
     static const QSet<QString> s = {"figure", "figure*", "table", "table*", "wrapfigure",
@@ -137,7 +156,12 @@ const QSet<QString> &floatEnvs()
     return s;
 }
 
-// Replace comments with spaces, keeping offsets and newlines intact.
+/**
+ * @brief Replace comments with spaces, keeping offsets and newlines intact.
+ *
+ * @param s LaTeX source.
+ * @return The source without its comments, of the same length.
+ */
 QString stripComments(const QString &s)
 {
     QString out = s;
@@ -151,6 +175,14 @@ QString stripComments(const QString &s)
     return out;
 }
 
+/**
+ * @brief Makes a heading or caption readable for the structure browser.
+ *
+ * Common font switches, braces and extra spaces are removed.
+ *
+ * @param t Title as written in the source.
+ * @return The simplified title.
+ */
 QString simplifyTitle(QString t)
 {
     // Readable title for the browser: drop common font switches and grouping braces.
@@ -163,10 +195,27 @@ QString simplifyTitle(QString t)
     return t.simplified();
 }
 
+/** @brief Recursive parser that follows inclusions and fills a ProjectData. */
 class Parser {
 public:
+    /**
+     * @brief Creates a parser that writes into d.
+     *
+     * @param root Folder of the master file.
+     * @param[in,out] d Model to fill.
+     */
     Parser(const QString &root, ProjectData &d) : m_root(root), d(d) {}
 
+    /**
+     * @brief Parses one file and everything it includes.
+     *
+     * A file is read once; inclusions nested deeper than 40 levels are ignored. Text comes from the
+     * live editor buffer when the file is open.
+     *
+     * @param path Absolute path of the file.
+     * @param[in,out] node Node of the inclusion tree that stands for the file.
+     * @param depth Current inclusion depth.
+     */
     void parseFile(const QString &path, IncludeNode &node, int depth)
     {
         if (depth > 40 || m_visited.contains(path))
@@ -205,11 +254,27 @@ public:
     }
 
 private:
+    /**
+     * @brief Moves a position past white space.
+     *
+     * @param t Text.
+     * @param[in,out] pos Position to advance.
+     */
     void skipSpace(const QString &t, int &pos)
     {
         while (pos < t.size() && t[pos].isSpace()) ++pos;
     }
 
+    /**
+     * @brief Reads a delimited argument, respecting nested braces and escapes.
+     *
+     * @param t Text.
+     * @param[in,out] pos Position to read from; moved past the argument on success.
+     * @param open Opening delimiter.
+     * @param close Closing delimiter.
+     * @param[out] out Text between the delimiters; may be null.
+     * @return False if there is no such argument at pos.
+     */
     bool readDelimited(const QString &t, int &pos, QChar open, QChar close, QString *out)
     {
         int p = pos;
@@ -240,9 +305,32 @@ private:
         return false;
     }
 
+    /**
+     * @brief Reads a mandatory {…} argument.
+     *
+     * @param t Text.
+     * @param[in,out] pos Position to read from; moved past the argument on success.
+     * @param[out] out The argument; may be null.
+     * @return False if there is no such argument.
+     */
     bool readGroup(const QString &t, int &pos, QString *out) { return readDelimited(t, pos, '{', '}', out); }
+    /**
+     * @brief Reads an optional […] argument.
+     *
+     * @param t Text.
+     * @param[in,out] pos Position to read from; moved past the argument on success.
+     * @param[out] out The argument; may be null.
+     * @return False if there is no such argument.
+     */
     bool readOptional(const QString &t, int &pos, QString *out) { return readDelimited(t, pos, '[', ']', out); }
 
+    /**
+     * @brief Resolves the path of an included file, adding .tex when needed.
+     *
+     * @param written The path as written in the source.
+     * @param baseDir Folder the path is relative to.
+     * @return Normalized absolute path; the file may not exist.
+     */
     QString resolveTex(const QString &written, const QString &baseDir)
     {
         QString w = written.trimmed();
@@ -252,6 +340,15 @@ private:
         return DocumentManager::normalize(fi.absoluteFilePath());
     }
 
+    /**
+     * @brief Adds an included file to the tree and parses it.
+     *
+     * @param written The path as written in the source.
+     * @param baseDir Folder the path is relative to.
+     * @param loc Place of the inclusion command.
+     * @param[in,out] parent Node of the including file.
+     * @param depth Inclusion depth of the including file.
+     */
     void include(const QString &written, const QString &baseDir, const SourceLoc &loc, IncludeNode &parent, int depth)
     {
         IncludeNode child;
@@ -262,6 +359,12 @@ private:
         parent.children.push_back(child);
     }
 
+    /**
+     * @brief Splits a comma-separated list of keys, dropping empty ones.
+     *
+     * @param s The list, as in \\cite{a, b}.
+     * @return The trimmed keys.
+     */
     static QStringList splitKeys(const QString &s)
     {
         QStringList out;
@@ -272,6 +375,18 @@ private:
         return out;
     }
 
+    /**
+     * @brief Processes one command: heading, inclusion, label, reference, citation, graphic,
+     *        caption or bibliography.
+     *
+     * @param cmd Command name without the backslash.
+     * @param t Text of the file, comments blanked out.
+     * @param pos Position just after the command name.
+     * @param loc Place of the command.
+     * @param path File being parsed.
+     * @param[in,out] node Node of that file in the inclusion tree.
+     * @param depth Current inclusion depth.
+     */
     void handle(const QString &cmd, const QString &t, int pos, const SourceLoc &loc,
                 const QString &path, IncludeNode &node, int depth)
     {
@@ -411,6 +526,12 @@ private:
         }
     }
 
+    /**
+     * @brief Reads a .bib file and records its entry keys.
+     *
+     * @param written The path as written in the source.
+     * @param loc Place of the bibliography command, for the issue raised if the file is missing.
+     */
     void addBib(const QString &written, const SourceLoc &loc)
     {
         QFileInfo fi(QDir(m_root), written);

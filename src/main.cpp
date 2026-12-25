@@ -1,3 +1,8 @@
+/**
+ * @file main.cpp
+ * @brief Start of the MasterTex application.
+ */
+
 #ifdef MASTERTEX_HAS_LIVE
 #include "LiveSession.h"
 #endif
@@ -11,7 +16,12 @@
 #include <QFileInfo>
 #include <QTextStream>
 
-// Prints the parsed project model; used for testing the parser without the GUI.
+/**
+ * @brief Prints the parsed project model; used for testing the parser without the GUI.
+ *
+ * @param master Path of the master file.
+ * @return 0.
+ */
 static int dumpProject(const QString &master)
 {
     QTextStream out(stdout);
@@ -44,6 +54,13 @@ static int dumpProject(const QString &master)
     return 0;
 }
 
+/**
+ * @brief Starts MasterTex, or prints a project's structure with --dump.
+ *
+ * @param argc Number of arguments.
+ * @param argv Arguments; the optional positional argument is the master file to open.
+ * @return Exit code of the application.
+ */
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);

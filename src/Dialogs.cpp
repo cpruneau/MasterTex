@@ -1,3 +1,8 @@
+/**
+ * @file Dialogs.cpp
+ * @brief Implementation of the assorted dialogs.
+ */
+
 #include "Dialogs.h"
 #include "Preferences.h"
 
@@ -80,13 +85,21 @@ QStringList Dialogs::installedTexFiles(const QString &extension)
 
 namespace {
 
-// A filterable list dialog with an extra options area.
+/** @brief A filterable list dialog with an extra options area. */
 struct PickerDialog : QDialog {
     QLineEdit *filter;
     QListWidget *list;
     QFormLayout *options;
     QLabel *count;
 
+    /**
+     * @brief Creates the dialog.
+     *
+     * @param parent Parent widget.
+     * @param title Window title.
+     * @param items Entries of the list.
+     * @param multi Allow several entries to be chosen.
+     */
     PickerDialog(QWidget *parent, const QString &title, const QStringList &items, bool multi) : QDialog(parent)
     {
         setWindowTitle(title);
@@ -125,6 +138,11 @@ struct PickerDialog : QDialog {
         resize(460, 560);
     }
 
+    /**
+     * @brief Selects an entry and scrolls to it.
+     *
+     * @param name Entry.
+     */
     void select(const QString &name)
     {
         auto found = list->findItems(name, Qt::MatchExactly);
@@ -134,6 +152,7 @@ struct PickerDialog : QDialog {
         }
     }
 
+    /** @brief The chosen entries. */
     QStringList chosen() const
     {
         QStringList out;
@@ -275,11 +294,18 @@ using Restructure::Layout;
 
 namespace {
 
+/** @brief Radio buttons for the layouts, with the box that holds them. */
 struct LayoutChoice {
     QButtonGroup *group;
     QGroupBox *box;
 };
 
+/**
+ * @brief Creates the radio buttons for choosing a layout.
+ *
+ * @param parent Parent widget.
+ * @param current Layout selected at first.
+ */
 LayoutChoice layoutChoice(QWidget *parent, Layout current)
 {
     auto *box = new QGroupBox(QObject::tr("How should the book keep its files?"), parent);
@@ -314,6 +340,13 @@ LayoutChoice layoutChoice(QWidget *parent, Layout current)
     return {group, box};
 }
 
+/**
+ * @brief Writes a new UTF-8 file, creating its folder.
+ *
+ * @param path File to write.
+ * @param text Text to write.
+ * @return False on failure.
+ */
 bool writeNew(const QString &path, const QString &text)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());

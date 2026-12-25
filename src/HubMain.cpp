@@ -1,15 +1,19 @@
-// mastertex-hub: the always-on hub of a MasterTex live session.
-//
-//   mastertex-hub --project /srv/books/HEP [--port 7799] [--master main.tex]
-//                 [--data /var/lib/mastertex/HEP] [--no-write] [--listen 0.0.0.0]
-//
-// It shares the project folder: collaborators join with
-// Collaborate > Join Live Session in MasterTex, using this machine's address.
-// Merged text is written back into the project folder (unless --no-write), so
-// the server always has a plain, up-to-date copy you can commit to Git.
-//
-// Phase 1: no authentication or encryption. Run it on a trusted network, or
-// behind a VPN / SSH tunnel.
+/**
+ * @file HubMain.cpp
+ * @brief The mastertex-hub program: the always-on hub of a MasterTex live session.
+ *
+ * @verbatim
+ *   mastertex-hub --project /srv/books/HEP [--port 7799] [--master main.tex]
+ *                 [--data /var/lib/mastertex/HEP] [--no-write] [--listen 0.0.0.0]
+ * @endverbatim
+ *
+ * It shares the project folder: collaborators join with Collaborate > Join Live Session in
+ * MasterTex, using this machine's address. Merged text is written back into the project folder
+ * (unless --no-write), so the server always has a plain, up-to-date copy you can commit to Git.
+ *
+ * Phase 1: no authentication or encryption. Run it on a trusted network, or behind a VPN / SSH
+ * tunnel.
+ */
 
 #include "LiveHub.h"
 
@@ -19,6 +23,13 @@
 #include <QTextStream>
 #include <csignal>
 
+/**
+ * @brief Reads the options, starts the hub and runs until it is interrupted.
+ *
+ * @param argc Number of arguments.
+ * @param argv Arguments.
+ * @return 0 on a normal end, 1 if the hub could not start, 2 if --project is missing.
+ */
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);

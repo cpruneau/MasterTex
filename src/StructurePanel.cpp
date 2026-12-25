@@ -1,3 +1,8 @@
+/**
+ * @file StructurePanel.cpp
+ * @brief Implementation of the structure browser.
+ */
+
 #include "StructurePanel.h"
 #include "Project.h"
 
@@ -19,8 +24,15 @@
 #include <algorithm>
 #include <functional>
 
-enum Roles { FileRole = Qt::UserRole + 1, LineRole, RenameRole };   // RenameRole: the file Rename… acts on
+/** @brief Data stored with each tree item; RenameRole is the file that Rename… acts on. */
+enum Roles { FileRole = Qt::UserRole + 1, LineRole, RenameRole };   ///< RenameRole: the file Rename… acts on
 
+/**
+ * @brief Identifies an item by the texts on its path from the top, so that it is recognised after a
+ *        rebuild.
+ *
+ * @param it Tree item.
+ */
 static QString keyPath(QTreeWidgetItem *it)
 {
     QString k;
@@ -28,11 +40,16 @@ static QString keyPath(QTreeWidgetItem *it)
     return k;
 }
 
-// Keep expansion and scroll position across rebuilds.
+/** @brief Expansion and scroll position of a tree, kept across rebuilds. */
 struct StructurePanel::TreeState {
     QSet<QString> expanded;
     int scroll = 0;
     bool first = true;
+    /**
+     * @brief Records the state of a tree before it is rebuilt.
+     *
+     * @param t Tree to record.
+     */
     void save(QTreeWidget *t)
     {
         first = t->topLevelItemCount() == 0;
@@ -44,6 +61,12 @@ struct StructurePanel::TreeState {
         }
         scroll = t->verticalScrollBar()->value();
     }
+    /**
+     * @brief Restores the recorded state.
+     *
+     * @param t Tree to restore.
+     * @param defaultDepth Levels to expand the first time the tree is filled.
+     */
     void restore(QTreeWidget *t, int defaultDepth)
     {
         QTreeWidgetItemIterator it(t);
@@ -150,6 +173,13 @@ void StructurePanel::setProject(Project *p)
     refresh();
 }
 
+/**
+ * @brief Creates an item that leads to a place in the source.
+ *
+ * @param text Text of the item.
+ * @param loc Place it leads to.
+ * @param icon Icon; may be null.
+ */
 static QTreeWidgetItem *makeItem(const QString &text, const SourceLoc &loc, const QIcon &icon = {})
 {
     auto *it = new QTreeWidgetItem(QStringList{text});
@@ -223,6 +253,14 @@ void StructurePanel::buildOutline()
     state.restore(m_outline, 2);
 }
 
+/**
+ * @brief Adds an included file and everything it includes to the Files tree; missing files are red.
+ *
+ * @param parent Item to add to.
+ * @param n Node of the inclusion tree.
+ * @param root Project folder; paths are shown relative to it.
+ * @param icon Icon for files.
+ */
 static void addIncludeNode(QTreeWidgetItem *parent, const IncludeNode &n, const QString &root, const QIcon &icon)
 {
     QString shown = QDir(root).relativeFilePath(n.path);

@@ -1,3 +1,8 @@
+/**
+ * @file LatexHighlighter.cpp
+ * @brief Implementation of the syntax highlighter and the inline checks.
+ */
+
 #include "LatexHighlighter.h"
 
 #include "DocumentManager.h"
@@ -21,13 +26,14 @@ namespace {
 // Block states (previousBlockState() < 0 means "normal text").
 enum : int {
     Normal = 0,
-    DisplayBracket = 1,   // \[ … \]
-    DisplayDollar = 2,    // $$ … $$
-    MathEnvBase = 100,    // + index in mathEnvs()
-    VerbatimBase = 200,   // + index in verbatimEnvs()
-    PictureBase = 300,    // + index in pictureEnvs()
+    DisplayBracket = 1,   ///< \\[ … \\]
+    DisplayDollar = 2,    ///< \$\$ … \$\$
+    MathEnvBase = 100,    ///< + index in mathEnvs()
+    VerbatimBase = 200,   ///< + index in verbatimEnvs()
+    PictureBase = 300,    ///< + index in pictureEnvs()
 };
 
+/** @brief Environments that hold display math. */
 const QStringList &mathEnvs()
 {
     static const QStringList l = {"equation", "equation*", "align", "align*", "alignat", "alignat*", "gather",
@@ -35,24 +41,32 @@ const QStringList &mathEnvs()
                                   "eqnarray*", "displaymath", "math", "dmath", "dmath*"};
     return l;
 }
+/** @brief Environments whose content is not LaTeX. */
 const QStringList &verbatimEnvs()
 {
     static const QStringList l = {"verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "alltt"};
     return l;
 }
+/** @brief Environments that hold drawing commands. */
 const QStringList &pictureEnvs()
 {
     static const QStringList l = {"picture", "tikzpicture", "pspicture", "pgfpicture", "axis"};
     return l;
 }
 
+/** @brief Every highlighter of the application. */
 QList<QPointer<LatexHighlighter>> &registry()
 {
     static QList<QPointer<LatexHighlighter>> r;
     return r;
 }
 
-// True when text[i] is preceded by an odd number of backslashes (so it is escaped).
+/**
+ * @brief True when text[i] is preceded by an odd number of backslashes (so it is escaped).
+ *
+ * @param text Text.
+ * @param i Index of the character.
+ */
 bool escaped(const QString &text, int i)
 {
     int n = 0;
@@ -60,7 +74,13 @@ bool escaped(const QString &text, int i)
     return n % 2 == 1;
 }
 
-// Unescaped occurrence of `what` at or after `from`, or -1.
+/**
+ * @brief Unescaped occurrence of `what` at or after `from`, or -1.
+ *
+ * @param text Text to search.
+ * @param what Text to find.
+ * @param from Index to start from.
+ */
 int findUnescaped(const QString &text, const QString &what, int from)
 {
     for (int i = text.indexOf(what, from); i >= 0; i = text.indexOf(what, i + 1))
@@ -68,6 +88,13 @@ int findUnescaped(const QString &text, const QString &what, int from)
     return -1;
 }
 
+/**
+ * @brief Index of the first comment sign in a range, or -1.
+ *
+ * @param text Text to search.
+ * @param from Index to start from.
+ * @param to Index to stop before.
+ */
 int findComment(const QString &text, int from, int to)
 {
     const int c = findUnescaped(text, "%", from);

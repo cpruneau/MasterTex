@@ -1,3 +1,8 @@
+/**
+ * @file Preferences.cpp
+ * @brief Implementation of the settings, their defaults and the Keychain access.
+ */
+
 #include "Preferences.h"
 
 #include <QApplication>
@@ -34,6 +39,7 @@ const char *kDefaultPath = "/usr/local/bin";
 #endif
 const char *kDefaultArgs = "-pdf -synctex=1 -interaction=nonstopmode -file-line-error";
 
+/** @brief The built-in value of every setting. */
 const QHash<QString, QVariant> &defaults()
 {
     static const QHash<QString, QVariant> d = {
@@ -74,8 +80,10 @@ const QHash<QString, QVariant> &defaults()
     return d;
 }
 
+/** @brief Default colors of a role in the three color schemes, and its font style. */
 struct Defaults3 { const char *classic, *light, *dark; bool bold, italic; };
 
+/** @brief The default style of every syntax role. */
 const QHash<QString, Defaults3> &syntaxDefaults()
 {
     static const QHash<QString, Defaults3> d = {
@@ -103,6 +111,7 @@ QString s_nativeIconTheme;
 bool s_captured = false;
 bool s_paletteSet = false;   // we replaced the platform palette (Classic, or Light/Dark before Qt 6.8)
 
+/** @brief Records the platform's style and icon theme, once, before they are changed. */
 void captureNative()
 {
     if (s_captured) return;
@@ -111,7 +120,7 @@ void captureNative()
     s_nativeIconTheme = QIcon::themeName();
 }
 
-// Back to the platform style and palette, so the app keeps following macOS light/dark.
+/** @brief Back to the platform style and palette, so the app keeps following macOS light/dark. */
 void restoreNative()
 {
     if (QApplication::style()->name() != s_nativeStyle)
@@ -122,12 +131,18 @@ void restoreNative()
     }
 }
 
+/**
+ * @brief Sets the application palette and records that it was changed.
+ *
+ * @param p New palette.
+ */
 void setPalette(const QPalette &p)
 {
     QApplication::setPalette(p);
     s_paletteSet = true;
 }
 
+/** @brief A dark palette for Qt versions that cannot switch the color scheme. */
 [[maybe_unused]] QPalette darkPalette()
 {
     QPalette p;
@@ -356,7 +371,11 @@ namespace Secrets {
 namespace {
 const char *kService = "org.mastertex.MasterTex";
 
-// A query dictionary for one generic-password item; the caller releases it.
+/**
+ * @brief A query dictionary for one generic-password item; the caller releases it.
+ *
+ * @param account Name of the secret.
+ */
 CFMutableDictionaryRef query(const QString &account)
 {
     CFMutableDictionaryRef q = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
@@ -371,6 +390,11 @@ CFMutableDictionaryRef query(const QString &account)
     return q;
 }
 
+/**
+ * @brief The text of a Keychain error.
+ *
+ * @param st Status code.
+ */
 QString message(OSStatus st)
 {
     CFStringRef s = SecCopyErrorMessageString(st, nullptr);

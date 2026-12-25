@@ -1,3 +1,8 @@
+/**
+ * @file DocumentManager.cpp
+ * @brief Implementation of the shared documents, atomic saving and autosave.
+ */
+
 #include "DocumentManager.h"
 
 #include "Preferences.h"

@@ -1,3 +1,8 @@
+/**
+ * @file RestructureDialog.cpp
+ * @brief Implementation of the Restructure window.
+ */
+
 #include "RestructureDialog.h"
 
 #include "MissingFileDialog.h"
@@ -25,13 +30,18 @@ namespace {
 
 enum { IdRole = Qt::UserRole + 1 };
 
-// A tree that tells us after every drop.
+/** @brief A tree that tells us after every drop. */
 class DraftTree : public QTreeWidget {
 public:
     std::function<void()> beforeDrop;
     std::function<void()> afterDrop;
 
 protected:
+    /**
+     * @brief Calls beforeDrop, performs the drop, then calls afterDrop.
+     *
+     * @param e Drop event.
+     */
     void dropEvent(QDropEvent *e) override
     {
         if (beforeDrop) beforeDrop();

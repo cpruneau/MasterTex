@@ -1,3 +1,8 @@
+/**
+ * @file Review.cpp
+ * @brief Implementation of the review markers and of Track Changes.
+ */
+
 #include "Review.h"
 
 #include "Preferences.h"
@@ -19,11 +24,36 @@ namespace {
 const QChar kNewline(0x23CE);   // ⏎ stands for a line break inside a marker
 const char *kTimeFormat = "yyyy-MM-dd HH:mm";
 
+/**
+ * @brief Writes line breaks as ⏎, as they are stored in a marker.
+ *
+ * @param s Text.
+ */
 QString encode(QString s) { return s.replace('\n', kNewline); }
+/**
+ * @brief Turns ⏎ back into line breaks.
+ *
+ * @param s Text from a marker.
+ */
 QString decode(QString s) { return s.replace(kNewline, '\n'); }
+/**
+ * @brief True for a space, tab or line break.
+ *
+ * @param c Character.
+ */
 bool isSpace(QChar c) { return c == ' ' || c == '\t' || c == '\n'; }
+/**
+ * @brief True for a character that belongs to a word or command name.
+ *
+ * @param c Character.
+ */
 bool isWord(QChar c) { return c.isLetterOrNumber() || c == '@' || c.category() == QChar::Mark_NonSpacing; }
 
+/**
+ * @brief The white space at the start of a text.
+ *
+ * @param s Text.
+ */
 QString leadingSpace(const QString &s)
 {
     int k = 0;
@@ -31,7 +61,12 @@ QString leadingSpace(const QString &s)
     return s.left(k);
 }
 
-// Number of backslashes right before position i.
+/**
+ * @brief Number of backslashes right before position i.
+ *
+ * @param t Text.
+ * @param i Position.
+ */
 int backslashesBefore(const QString &t, int i)
 {
     int n = 0;
@@ -39,6 +74,11 @@ int backslashesBefore(const QString &t, int i)
     return n;
 }
 
+/**
+ * @brief Index of the first unescaped \% of a line, or -1.
+ *
+ * @param line One line of LaTeX.
+ */
 int firstCommentChar(const QString &line)
 {
     for (int k = 0; k < line.size(); ++k)
@@ -46,6 +86,12 @@ int firstCommentChar(const QString &line)
     return -1;
 }
 
+/**
+ * @brief Reads the time of a marker, with or without seconds.
+ *
+ * @param s Text.
+ * @return An invalid time if it cannot be read.
+ */
 QDateTime parseTime(const QString &s)
 {
     QDateTime t = QDateTime::fromString(s.trimmed(), kTimeFormat);
@@ -53,12 +99,22 @@ QDateTime parseTime(const QString &s)
     return t;
 }
 
+/**
+ * @brief A name that can stand in a marker; "Anonymous" if it is empty.
+ *
+ * @param a Name.
+ */
 QString cleanAuthor(QString a)
 {
     a.remove('\n').remove('\r').remove(kNewline);
     return a.trimmed().isEmpty() ? QStringLiteral("Anonymous") : a.trimmed();
 }
 
+/**
+ * @brief The text of a document with normal line breaks.
+ *
+ * @param doc Document.
+ */
 QString documentText(const QTextDocument *doc)
 {
     QString t = doc->toRawText();
@@ -66,6 +122,13 @@ QString documentText(const QTextDocument *doc)
     return t;
 }
 
+/**
+ * @brief The text between two positions, with normal line breaks.
+ *
+ * @param doc Document.
+ * @param a Start position.
+ * @param b End position.
+ */
 QString rangeText(QTextDocument *doc, int a, int b)
 {
     QTextCursor c(doc);

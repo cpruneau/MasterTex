@@ -1,3 +1,8 @@
+/**
+ * @file ReviewPane.cpp
+ * @brief Implementation of the review pane and its bubbles.
+ */
+
 #include "ReviewPane.h"
 
 #include "CodeEditor.h"
@@ -21,6 +26,7 @@
 
 namespace {
 
+/** @brief The font of the bubbles, from the Preferences. */
 QFont bubbleFont()
 {
     QFont f;
@@ -30,6 +36,12 @@ QFont bubbleFont()
     return f;
 }
 
+/**
+ * @brief Text prepared for a bubble: shortened, escaped, line breaks visible.
+ *
+ * @param s Text.
+ * @param max Longest length shown.
+ */
 QString shown(QString s, int max = 280)
 {
     if (s.size() > max) s = s.left(max) + "…";
@@ -41,7 +53,7 @@ QString shown(QString s, int max = 280)
 
 } // namespace
 
-// One bubble: a change, a comment, or a comment being written.
+/** @brief One bubble: a change, a comment, or a comment being written. */
 class ReviewBubble : public QFrame {
 public:
     std::function<void()> onFirst, onSecond, onClick;
@@ -50,6 +62,11 @@ public:
     bool current = false;
     int item = -1;
 
+    /**
+     * @brief Creates an empty bubble.
+     *
+     * @param parent Parent widget.
+     */
     explicit ReviewBubble(QWidget *parent) : QFrame(parent)
     {
         auto *lay = new QVBoxLayout(this);
@@ -87,8 +104,15 @@ public:
         setCursor(Qt::PointingHandCursor);
     }
 
+    /** @brief The text box of a new comment. */
     QPlainTextEdit *textBox() const { return m_text; }
 
+    /**
+     * @brief Shows a change or comment.
+     *
+     * @param it Item to show.
+     * @param isCurrent True if it is the item at the cursor.
+     */
     void showItem(const Review::Item &it, bool isCurrent)
     {
         current = isCurrent;
@@ -127,6 +151,7 @@ public:
         update();
     }
 
+    /** @brief Shows an empty text box for a new comment. */
     void showDraft()
     {
         current = true;
@@ -143,9 +168,15 @@ public:
         update();
     }
 
+    /**
+     * @brief Height the content needs.
+     *
+     * @param width Width of the bubble.
+     */
     int heightFor(int width) const { return layout()->totalHeightForWidth(width); }
 
 protected:
+    /** @brief Draws the rounded frame in the author's color. */
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -165,6 +196,11 @@ protected:
         p.setPen(QPen(border, current ? 2.0 : 1.0));
         p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 7, 7);
     }
+    /**
+     * @brief Reports a click.
+     *
+     * @param e Event.
+     */
     void mousePressEvent(QMouseEvent *e) override
     {
         if (e->button() == Qt::LeftButton && onClick) onClick();
@@ -172,6 +208,7 @@ protected:
     }
 
 private:
+    /** @brief Applies the review font to the content. */
     void setFonts()
     {
         const QFont f = bubbleFont();

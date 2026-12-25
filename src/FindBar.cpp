@@ -1,3 +1,8 @@
+/**
+ * @file FindBar.cpp
+ * @brief Implementation of the find and replace bar.
+ */
+
 #include "FindBar.h"
 #include "CodeEditor.h"
 

@@ -1,3 +1,9 @@
+/**
+ * @file Spelling.cpp
+ * @brief Implementation of the spell-checking front end, and the stubs for systems without a
+ *        checker.
+ */
+
 #include "Spelling.h"
 
 #include "Preferences.h"
@@ -12,14 +18,16 @@ namespace Spelling {
 
 namespace {
 
+/** @brief What the spell checker remembers during a run. */
 struct State {
     bool loaded = false;
     QString language;
-    QHash<QString, bool> cache;   // word -> correct
-    QSet<QString> extra;          // additional dictionary
-    QSet<QString> ignored;        // this session
+    QHash<QString, bool> cache;   ///< word -> correct
+    QSet<QString> extra;          ///< additional dictionary
+    QSet<QString> ignored;        ///< this session
 };
 
+/** @brief The state, loaded from the Preferences on first use. */
 State &state()
 {
     static State s;
@@ -30,6 +38,13 @@ State &state()
     return s;
 }
 
+/**
+ * @brief Finds the closest language the system offers.
+ *
+ * @param wanted Language of the Preferences, such as en_US.
+ * @param available Languages of the system.
+ * @return Language code, or an empty string for the checker's automatic choice.
+ */
 QString matchLanguage(const QString &wanted, const QStringList &available)
 {
     if (available.isEmpty()) return wanted;
@@ -46,6 +61,11 @@ QString matchLanguage(const QString &wanted, const QStringList &available)
     return QString();   // the checker's automatic language
 }
 
+/**
+ * @brief Reads the additional dictionary: a word list or a Hunspell .dic file.
+ *
+ * @param[out] words Receives the words.
+ */
 void loadExtra(QSet<QString> *words)
 {
     words->clear();

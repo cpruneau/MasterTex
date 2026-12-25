@@ -1,3 +1,8 @@
+/**
+ * @file Wizards.cpp
+ * @brief Implementation of the wizards.
+ */
+
 #include "Wizards.h"
 
 #include <QCheckBox>
@@ -19,8 +24,15 @@
 
 namespace {
 
+/** @brief A dialog with a form and OK and Cancel buttons. */
 struct Dialog : QDialog {
     QFormLayout *form;
+    /**
+     * @brief Creates an empty form.
+     *
+     * @param parent Parent widget.
+     * @param title Window title.
+     */
     Dialog(QWidget *parent, const QString &title) : QDialog(parent)
     {
         setWindowTitle(title);
@@ -35,6 +47,11 @@ struct Dialog : QDialog {
     }
 };
 
+/**
+ * @brief Reduces a text to lower-case letters, digits and hyphens, at most 40 characters.
+ *
+ * @param text Text.
+ */
 QString slug(const QString &text)
 {
     QString s = text.toLower();

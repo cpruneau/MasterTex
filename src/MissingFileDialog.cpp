@@ -1,3 +1,8 @@
+/**
+ * @file MissingFileDialog.cpp
+ * @brief Implementation of the Missing File dialog.
+ */
+
 #include "MissingFileDialog.h"
 
 #include "Dialogs.h"

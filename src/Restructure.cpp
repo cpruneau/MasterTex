@@ -1,3 +1,8 @@
+/**
+ * @file Restructure.cpp
+ * @brief Implementation of restructuring: reading the tree, planning, applying and undoing.
+ */
+
 #include "Restructure.h"
 
 #include <QDateTime>
@@ -21,10 +26,33 @@ namespace Restructure {
 // ---------------------------------------------------------------------------
 // Helpers
 
+/**
+ * @brief Shorthand for QDir::cleanPath().
+ *
+ * @param p Path.
+ */
 static QString clean(const QString &p) { return QDir::cleanPath(p); }
+/**
+ * @brief Clean absolute path of the folder that holds a file.
+ *
+ * @param p File path.
+ */
 static QString dirOf(const QString &p) { return clean(QFileInfo(p).absolutePath()); }
+/**
+ * @brief Tells whether a path is a folder itself or something inside it.
+ *
+ * @param p Path to test.
+ * @param dir Folder.
+ */
 static bool isInside(const QString &p, const QString &dir) { return p == dir || p.startsWith(dir + "/"); }
 
+/**
+ * @brief Reads a file as UTF-8, or as Latin-1 if it is not valid UTF-8.
+ *
+ * @param path File to read.
+ * @param[out] ok Set to whether the file could be read; may be null.
+ * @return The text, empty on failure.
+ */
 static QString readText(const QString &path, bool *ok = nullptr)
 {
     QFile f(path);
@@ -40,6 +68,14 @@ static QString readText(const QString &path, bool *ok = nullptr)
     return s;
 }
 
+/**
+ * @brief Writes a UTF-8 file atomically.
+ *
+ * @param path File to write.
+ * @param text Text to write.
+ * @param[out] error Reason of a failure; may be null.
+ * @return False on failure.
+ */
 static bool writeText(const QString &path, const QString &text, QString *error)
 {
     QSaveFile f(path);
@@ -49,7 +85,11 @@ static bool writeText(const QString &path, const QString &text, QString *error)
     return true;
 }
 
-// Index of the first unescaped % (start of a comment), or -1.
+/**
+ * @brief Index of the first unescaped \% (start of a comment), or -1.
+ *
+ * @param line One line of LaTeX.
+ */
 static int commentPos(const QString &line)
 {
     for (int i = 0; i < line.size(); ++i) {
@@ -59,6 +99,7 @@ static int commentPos(const QString &line)
     return -1;
 }
 
+/** @brief Names of the heading commands; the index is the level (0 = part). */
 static const QStringList &headingNames()
 {
     static const QStringList n = {"part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"};
@@ -72,9 +113,15 @@ QString kindName(double level)
     return (l >= 0 && l < names.size()) ? names[l] : QString("Item");
 }
 
+/** @brief A heading found on a line; level is -1 if there is none. */
 struct HeadingHit { int level = -1; QString title; };
 
-// A heading in the code part (before any comment) of a line.
+/**
+ * @brief A heading in the code part (before any comment) of a line.
+ *
+ * @param line One line of LaTeX.
+ * @return The heading's level and title.
+ */
 static HeadingHit headingIn(const QString &line)
 {
     static const QRegularExpression re(
@@ -103,8 +150,16 @@ static HeadingHit headingIn(const QString &line)
     return h;
 }
 
+/** @brief An \\input, \\include or \\subfile found on a line. */
 struct IncludeHit { bool found = false; bool commented = false; bool atStart = true; QString cmd, written; };
 
+/**
+ * @brief Finds an inclusion command on a line, also when it is commented out at the start of the
+ *        line.
+ *
+ * @param line One line of LaTeX.
+ * @return What was found; its `found` member is false if there is none.
+ */
 static IncludeHit includeIn(const QString &line)
 {
     static const QRegularExpression start(R"(^\s*(%+\s*)?\\(input|include|subfile)\s*\{([^}]+)\})");
@@ -134,22 +189,34 @@ static IncludeHit includeIn(const QString &line)
 
 namespace {
 
+/** @brief Headings of a file, used to decide what kind of node it becomes. */
 struct FileInfo {
-    double minLevel = 99;    // lowest heading level in the file and everything it includes
+    double minLevel = 99;    ///< lowest heading level in the file and everything it includes
     int countAtMin = 0;
-    bool ownHasMin = false;  // the file itself (not an included one) has a heading at minLevel
+    bool ownHasMin = false;  ///< the file itself (not an included one) has a heading at minLevel
     int ownFirstMinLine = -1;
 };
 
+/** @brief Builds the structure tree of a document for build(). */
 struct Builder {
     Model &m;
     QHash<QString, QStringList> cache;
     QHash<QString, FileInfo> info;
     QSet<QString> visiting;
-    QVector<QPair<double, int>> stack;   // (level, node id)
+    QVector<QPair<double, int>> stack;   ///< (level, node id)
 
+    /**
+     * @brief Creates a builder that writes into a model.
+     *
+     * @param[in,out] model Model to fill.
+     */
     explicit Builder(Model &model) : m(model) {}
 
+    /**
+     * @brief The lines of a file, read once.
+     *
+     * @param path File to read.
+     */
     const QStringList &lines(const QString &path)
     {
         auto it = cache.find(path);
@@ -157,6 +224,12 @@ struct Builder {
         return *it;
     }
 
+    /**
+     * @brief Resolves an included path, adding .tex when needed.
+     *
+     * @param written The path as written in the source.
+     * @return Absolute path; the file may not exist.
+     */
     QString resolve(const QString &written) const
     {
         QFileInfo fi(QDir(m.root), written);
@@ -164,6 +237,12 @@ struct Builder {
         return clean(fi.absoluteFilePath());
     }
 
+    /**
+     * @brief The headings of a file and of everything it includes.
+     *
+     * @param path File to examine.
+     * @return The information, cached per file.
+     */
     FileInfo infoOf(const QString &path)
     {
         if (info.contains(path)) return info.value(path);
@@ -189,6 +268,12 @@ struct Builder {
         return fi;
     }
 
+    /**
+     * @brief Adds a node to the model.
+     *
+     * @param n Node to add; its id is assigned here.
+     * @return The new id.
+     */
     int addNode(Node n)
     {
         n.id = m.nodes.size();
@@ -196,6 +281,13 @@ struct Builder {
         return n.id;
     }
 
+    /**
+     * @brief Attaches a node under the nearest open node of a higher rank.
+     *
+     * @param id Node to attach.
+     * @param level Heading level of the node.
+     * @return Id of the parent.
+     */
     int attach(int id, double level)
     {
         while (stack.size() > 1 && stack.last().first >= level) stack.removeLast();
@@ -205,6 +297,11 @@ struct Builder {
         return parent;
     }
 
+    /**
+     * @brief Attaches a node without a heading under the current node.
+     *
+     * @param id Node to attach.
+     */
     void attachLeaf(int id)
     {
         const int parent = stack.last().second;
@@ -212,12 +309,27 @@ struct Builder {
         m.nodes[parent].children.push_back(id);
     }
 
+    /**
+     * @brief Closes a node and everything opened after it.
+     *
+     * @param id Node to close.
+     */
     void popTo(int id)
     {
         for (int k = stack.size() - 1; k >= 1; --k)
             if (stack[k].second == id) { stack.resize(k); return; }
     }
 
+    /**
+     * @brief Reads a file and adds its headings and inclusions to the tree, recursively.
+     *
+     * Stops at 30 levels of inclusion.
+     *
+     * @param path File to read.
+     * @param commented True if the file is included from a commented-out line.
+     * @param skipLine Line to ignore, because the caller already used its heading; -1 for none.
+     * @param depth Current inclusion depth.
+     */
     void walk(const QString &path, bool commented, int skipLine, int depth)
     {
         if (depth > 30 || visiting.contains(path)) return;
@@ -369,6 +481,11 @@ Layout loadLayout(const QString &root, bool *stored)
     return detectLayout(root);
 }
 
+/**
+ * @brief Creates the `.mastertex` folder, with a .gitignore that keeps the journals out of Git.
+ *
+ * @param root Folder of the master file.
+ */
 static void ensureMastertexDir(const QString &root)
 {
     QDir().mkpath(root + "/.mastertex");
@@ -398,29 +515,41 @@ bool isGitRepo(const QString &root)
 
 namespace {
 
+/** @brief One line of a file being edited; the id stays the same when lines are inserted around it. */
 struct LineRec {
     QString text;
     int id;
     bool removed = false;
 };
 
+/** @brief Working state of makePlan(). */
 struct Planner {
     const Model &m;
     const Tree &tree;
     Plan plan;
     QHash<int, int> newParent;
-    QHash<QString, QVector<LineRec>> files;            // original path -> lines being edited
-    QHash<QPair<QString, int>, int> chainAfter;         // (file, anchor id) -> id inserted after it
-    QHash<int, QPair<QString, int>> lineLoc;            // node -> (file, line id) of its include line
+    QHash<QString, QVector<LineRec>> files;            ///< original path -> lines being edited
+    QHash<QPair<QString, int>, int> chainAfter;         ///< (file, anchor id) -> id inserted after it
+    QHash<int, QPair<QString, int>> lineLoc;            ///< node -> (file, line id) of its include line
     QSet<int> moved;
     int nextLineId = 1000000;
     QHash<QString, QString> textCache;
-    QHash<int, QString> extracted;      // heading node -> the new file that now holds its text
-    QSet<QString> plannedFiles;         // new files (to keep names unique)
+    QHash<int, QString> extracted;      ///< heading node -> the new file that now holds its text
+    QSet<QString> plannedFiles;         ///< new files (to keep names unique)
     Layout layout = Layout::Master;
 
+    /**
+     * @brief True if a node is represented by an include line, now or after the change.
+     *
+     * @param id Node id.
+     */
     bool isLineNode(int id) const { return node(id).kind != Kind::Heading || extracted.contains(id); }
 
+    /**
+     * @brief The original text of a file, read once.
+     *
+     * @param path File to read.
+     */
     const QString &text(const QString &path)
     {
         auto it = textCache.find(path);
@@ -428,12 +557,33 @@ struct Planner {
         return *it;
     }
 
+    /**
+     * @brief Starts planning.
+     *
+     * @param model The document as it is.
+     * @param t The arrangement wanted.
+     */
     Planner(const Model &model, const Tree &t) : m(model), tree(t) {}
 
+    /**
+     * @brief The node with an id.
+     *
+     * @param id Node id.
+     */
     const Node &node(int id) const { return m.nodes[id]; }
 
+    /**
+     * @brief A path relative to the project folder, for messages.
+     *
+     * @param p Absolute path.
+     */
     QString rel(const QString &p) const { return QDir(m.root).relativeFilePath(p); }
 
+    /**
+     * @brief The lines of a file as edited so far.
+     *
+     * @param path Original path of the file.
+     */
     QVector<LineRec> &linesOf(const QString &path)
     {
         auto it = files.find(path);
@@ -446,12 +596,28 @@ struct Planner {
         return *it;
     }
 
+    /**
+     * @brief Position of a line in a list of lines.
+     *
+     * @param[in,out] v Lines to search; not changed.
+     * @param id Line id.
+     * @return The index, or -1.
+     */
     int indexOfId(QVector<LineRec> &v, int id) const
     {
         for (int i = 0; i < v.size(); ++i) if (v[i].id == id) return i;
         return -1;
     }
 
+    /**
+     * @brief Inserts a line after another one; repeated insertions at the same anchor keep their
+     *        order.
+     *
+     * @param file Original path of the file.
+     * @param anchor Id of the line to insert after.
+     * @param text New line.
+     * @return Id of the new line.
+     */
     int insertAfter(const QString &file, int anchor, const QString &text)
     {
         QVector<LineRec> &v = linesOf(file);
@@ -464,6 +630,14 @@ struct Planner {
         return id;
     }
 
+    /**
+     * @brief Inserts a line before another one, or at the end if the anchor is not found.
+     *
+     * @param file Original path of the file.
+     * @param anchor Id of the line to insert before.
+     * @param text New line.
+     * @return Id of the new line.
+     */
     int insertBefore(const QString &file, int anchor, const QString &text)
     {
         QVector<LineRec> &v = linesOf(file);
@@ -473,7 +647,11 @@ struct Planner {
         return id;
     }
 
-    // Where a parent's content lives.
+    /**
+     * @brief The file where the content of a parent node lives.
+     *
+     * @param parentId Node id.
+     */
     QString fileOf(int parentId) const
     {
         if (extracted.contains(parentId)) return extracted.value(parentId);
@@ -481,6 +659,11 @@ struct Planner {
         return p.kind == Kind::Heading ? p.file : p.target;
     }
 
+    /**
+     * @brief Id of the line that holds \\end{document}, or -1.
+     *
+     * @param file Original path of the file.
+     */
     int endDocumentLine(const QString &file)
     {
         QVector<LineRec> &v = linesOf(file);
@@ -493,7 +676,12 @@ struct Planner {
         return -1;
     }
 
-    // Last original line of a heading's region in its file.
+    /**
+     * @brief Last original line of a heading's region in its file.
+     *
+     * @param h Heading node.
+     * @return Zero-based line number, without trailing blank lines.
+     */
     int regionEnd(const Node &h)
     {
         int end = int(text(h.file).count('\n'));   // last line index
@@ -509,6 +697,11 @@ struct Planner {
         return end;
     }
 
+    /**
+     * @brief Heading level expected of the children of a node.
+     *
+     * @param parentId Node id.
+     */
     double childLevel(int parentId) const
     {
         const Node &p = node(parentId);
@@ -527,16 +720,33 @@ struct Planner {
         }
     }
 
-    // Folder that holds a unit: a chapter's own folder lives in its parent folder.
+    /**
+     * @brief True if a unit has a folder of its own, that is, its file is a main.tex below the
+     *        root.
+     *
+     * @param u Unit node.
+     */
     bool ownsFolder(const Node &u) const
     {
         return QFileInfo(u.target).completeBaseName() == "main" && dirOf(u.target) != m.root;
     }
+    /**
+     * @brief Folder that holds a unit; a chapter's own folder lives in its parent folder.
+     *
+     * @param u Unit node.
+     */
     QString home(const Node &u) const { return ownsFolder(u) ? dirOf(dirOf(u.target)) : dirOf(u.target); }
 };
 
 } // namespace
 
+/**
+ * @brief Where a path ends up after a set of relocations.
+ *
+ * @param p Original path.
+ * @param rel Relocations.
+ * @return The final path; unchanged if nothing moves it.
+ */
 static QString finalPathOf(const QString &p, const QVector<Relocation> &rel)
 {
     const Relocation *best = nullptr;
@@ -546,6 +756,16 @@ static QString finalPathOf(const QString &p, const QVector<Relocation> &rel)
     return clean(finalPathOf(best->toDir, rel) + "/" + best->newName + p.mid(best->from.size()));
 }
 
+/**
+ * @brief Promotes or demotes every heading of a text.
+ *
+ * @param text LaTeX source.
+ * @param delta Levels to add; negative to promote.
+ * @param[in,out] count Increased by the number of headings changed.
+ * @param[out] error Set if a heading would get a level LaTeX does not have; the text is then
+ *        returned unchanged.
+ * @return The new text.
+ */
 static QString shiftHeadings(const QString &text, int delta, int *count, QString *error)
 {
     static const QRegularExpression re(R"(\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(?=[\s*\[{]))");
@@ -567,8 +787,13 @@ static QString shiftHeadings(const QString &text, int delta, int *count, QString
     return out;
 }
 
-// Short file names from a heading title: its first two significant words, then
-// three, then four (used in turn when a name is already taken).
+/**
+ * @brief Short file names from a heading title: its first two significant words, then three, then
+ *        four (used in turn when a name is already taken).
+ *
+ * @param title Heading title.
+ * @return Candidate names without extension; never empty.
+ */
 static QStringList fileNamesFromTitle(const QString &title)
 {
     QString t = title;
@@ -1039,6 +1264,13 @@ Plan makePlan(const Model &m, const Tree &tree, bool moveExclusiveFigures, Layou
 // ---------------------------------------------------------------------------
 // Applying and undoing
 
+/**
+ * @brief Commits everything in a Git working copy.
+ *
+ * @param root Root of the working copy.
+ * @param message Commit message.
+ * @return False if `git add` failed; having nothing to commit is not a failure.
+ */
 static bool runGit(const QString &root, const QString &message)
 {
     QProcess p;
@@ -1050,6 +1282,13 @@ static bool runGit(const QString &root, const QString &message)
     return true;   // "nothing to commit" is fine
 }
 
+/**
+ * @brief Moves a file or folder, creating the destination's parent folder.
+ *
+ * @param from Existing path.
+ * @param to New path.
+ * @return False if the move failed.
+ */
 static bool moveItem(const QString &from, const QString &to)
 {
     QDir().mkpath(dirOf(to));
@@ -1057,6 +1296,12 @@ static bool moveItem(const QString &from, const QString &to)
     return QFile::rename(from, to);
 }
 
+/**
+ * @brief Lists the folders that must be created for a folder to exist.
+ *
+ * @param dir Folder wanted.
+ * @param[in,out] created Folders not there yet are appended, outermost first.
+ */
 static void createdDirsFor(const QString &dir, QStringList *created)
 {
     QStringList chain;
@@ -1307,6 +1552,12 @@ Result undo(const QString &J)
 // ---------------------------------------------------------------------------
 // Missing files
 
+/**
+ * @brief A path relative to a folder.
+ *
+ * @param root Folder.
+ * @param p Absolute path.
+ */
 static QString relFrom(const QString &root, const QString &p) { return QDir(root).relativeFilePath(p); }
 
 bool usedByBook(const Model &m, const QString &path)
@@ -1483,7 +1734,15 @@ Plan moveIntoPlace(const Model &m, const Node &missing, const QString &found)
 // ---------------------------------------------------------------------------
 // Renaming, and adding Figures/ or Ancillary/ folders
 
-// Point every reference to `oldAbs` (a file, or anything inside a folder) at `newAbs`.
+/**
+ * @brief Points every reference to a file, or to anything inside a folder, at its new place.
+ *
+ * @param m Model of the document.
+ * @param oldAbs Current path of the file or folder.
+ * @param newAbs New path.
+ * @param isDir True if the path is a folder.
+ * @param[in,out] plan Receives the edited texts and the steps.
+ */
 static void rewriteReferences(const Model &m, const QString &oldAbs, const QString &newAbs, bool isDir, Plan &plan)
 {
     static const QRegularExpression cmd(

@@ -1,3 +1,8 @@
+/**
+ * @file MathPreview.cpp
+ * @brief Implementation of the math and figure previews.
+ */
+
 #include "MathPreview.h"
 
 #include "DocumentManager.h"
@@ -21,6 +26,7 @@
 
 namespace {
 
+/** @brief The LaTeX engine the build arguments ask for: pdflatex, xelatex or lualatex. */
 QString engine()
 {
     const QString args = Prefs::latexmkArguments().join(' ');
@@ -29,7 +35,17 @@ QString engine()
     return "pdflatex";
 }
 
-// Renders page 1 of a PDF to a PNG; scale is pixels per point.
+/**
+ * @brief Renders page 1 of a PDF to a PNG; scale is pixels per point.
+ *
+ * @param pdf PDF to read.
+ * @param png Image to write.
+ * @param scale Pixels per point.
+ * @param maxWidth Largest width in pixels; 0 for no limit.
+ * @param[out] error Reason of a failure; may be null.
+ * @return False on failure. Without the Qt PDF module, only macOS can convert, with its own image
+ *         tool.
+ */
 bool pdfToPng(const QString &pdf, const QString &png, qreal scale, int maxWidth, QString *error)
 {
 #ifdef MASTERTEX_HAS_PDF
@@ -60,6 +76,11 @@ bool pdfToPng(const QString &pdf, const QString &png, qreal scale, int maxWidth,
 #endif
 }
 
+/**
+ * @brief The unnumbered form of a math environment.
+ *
+ * @param env Environment name.
+ */
 QString starred(const QString &env)
 {
     static const QSet<QString> numbered = {"equation", "align", "gather", "multline", "flalign", "alignat", "eqnarray"};

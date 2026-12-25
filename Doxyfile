@@ -1,0 +1,62 @@
+# Doxygen configuration for MasterTex.
+#
+# Run from the project folder:   doxygen Doxyfile
+# Then open                      build-doxygen/html/index.html
+#
+# Git ignores the output folder (build-*/ in .gitignore).
+
+PROJECT_NAME           = MasterTex
+PROJECT_NUMBER         = 0.1.0
+PROJECT_BRIEF          = "A LaTeX editor for projects of any size"
+PROJECT_LOGO           = resources/logo/mastertex-mark-small.png
+OUTPUT_DIRECTORY       = build-doxygen
+CREATE_SUBDIRS         = NO
+
+# Input
+INPUT                  = src tests
+FILE_PATTERNS          = *.h *.cpp *.mm *.dox
+RECURSIVE              = YES
+EXTENSION_MAPPING      = mm=C++
+INPUT_ENCODING         = UTF-8
+
+# What is documented. File-local (static and unnamed-namespace) functions and
+# private members are part of the developer documentation.
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+EXTRACT_ANON_NSPACES   = YES
+HIDE_UNDOC_MEMBERS     = NO
+BUILTIN_STL_SUPPORT    = YES
+SORT_MEMBER_DOCS       = NO
+MARKDOWN_SUPPORT       = YES
+
+# Qt: expand nothing but these, so that every platform's code is seen
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+SEARCH_INCLUDES        = NO
+PREDEFINED             = Q_OBJECT= \
+                         Q_OS_MACOS \
+                         MASTERTEX_HAS_LIVE \
+                         MASTERTEX_HAS_PDF
+
+# Warnings: a function without documentation, or a wrong parameter name
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = NO
+
+# Output
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+HTML_COLORSTYLE        = TOGGLE
+SEARCHENGINE           = YES
+SOURCE_BROWSER         = YES
+REFERENCED_BY_RELATION = NO
+
+# Diagrams need Graphviz ("brew install graphviz"); set to YES to use it
+HAVE_DOT               = NO

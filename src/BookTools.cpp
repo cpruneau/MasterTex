@@ -1,3 +1,8 @@
+/**
+ * @file BookTools.cpp
+ * @brief Implementation of the document-wide tools.
+ */
+
 #include "BookTools.h"
 
 #include <QDir>
@@ -17,16 +22,39 @@ namespace BookTools {
 // ---------------------------------------------------------------------------
 // Small helpers
 
+/**
+ * @brief Shorthand for QDir::cleanPath().
+ *
+ * @param p Path.
+ */
 static QString clean(const QString &p) { return QDir::cleanPath(p); }
+/**
+ * @brief Clean absolute path of the folder that holds a file.
+ *
+ * @param p File path.
+ */
 static QString dirOf(const QString &p) { return clean(QFileInfo(p).absolutePath()); }
+/**
+ * @brief Tells whether a path is a folder itself or something inside it.
+ *
+ * @param p Path to test.
+ * @param d Folder.
+ */
 static bool isInside(const QString &p, const QString &d) { return p == d || p.startsWith(d + "/"); }
 
+/** @brief Texts read during the current operation, by path. */
 static QHash<QString, QString> &textCache()
 {
     static QHash<QString, QString> c;
     return c;
 }
 
+/**
+ * @brief Reads a file as UTF-8, or as Latin-1 if it is not valid UTF-8.
+ *
+ * @param path File to read.
+ * @return The text, empty if the file cannot be read.
+ */
 static QString readText(const QString &path)
 {
     QFile f(path);
@@ -38,6 +66,11 @@ static QString readText(const QString &path)
     return s;
 }
 
+/**
+ * @brief Index of the first unescaped \% of a line, or -1.
+ *
+ * @param line One line of LaTeX.
+ */
 static int commentPos(const QString &line)
 {
     for (int i = 0; i < line.size(); ++i) {
@@ -47,19 +80,36 @@ static int commentPos(const QString &line)
     return -1;
 }
 
-// Offsets of line starts, for offset -> line number.
+/** @brief Offsets of line starts, for offset -> line number. */
 struct LineIndex {
     QVector<int> starts{0};
+    /**
+     * @brief Indexes the lines of a text.
+     *
+     * @param t Text.
+     */
     explicit LineIndex(const QString &t)
     {
         for (int i = 0; i < t.size(); ++i) if (t[i] == '\n') starts << i + 1;
     }
+    /**
+     * @brief The 1-based line number of an offset.
+     *
+     * @param offset Offset in the text.
+     */
     int lineOf(int offset) const
     {
         return int(std::upper_bound(starts.begin(), starts.end(), offset) - starts.begin());
     }
 };
 
+/**
+ * @brief Resolves an included path, adding .tex when needed.
+ *
+ * @param root Folder of the master file.
+ * @param written The path as written in the source.
+ * @return Absolute path; the file may not exist.
+ */
 static QString resolveTex(const QString &root, const QString &written)
 {
     QFileInfo fi(QDir(root), written.trimmed());
@@ -67,18 +117,29 @@ static QString resolveTex(const QString &root, const QString &written)
     return clean(fi.absoluteFilePath());
 }
 
+/** @brief Extensions tried when looking for an image; the first is empty. */
 static const QStringList &imageExts()
 {
     static const QStringList e = {"", ".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg", ".PDF", ".PNG", ".JPG"};
     return e;
 }
 
+/** @brief Names of the heading commands; the index is the level (0 = part). */
 static const QStringList &levelNames()
 {
     static const QStringList n = {"part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"};
     return n;
 }
 
+/**
+ * @brief Reads a brace-delimited argument, keeping nested braces and escapes.
+ *
+ * @param s Text.
+ * @param openPos Index of the opening brace.
+ * @param[out] endPos Index of the closing brace, or the length of the text if it is missing; may be
+ *        null.
+ * @return Text between the braces.
+ */
 static QString braceArg(const QString &s, int openPos, int *endPos = nullptr)
 {
     // s[openPos] == '{'
@@ -100,17 +161,19 @@ static QString braceArg(const QString &s, int openPos, int *endPos = nullptr)
 
 namespace {
 
+/** @brief A \\label found in the document. */
 struct LabelDef {
     QString key;
     QString file;
-    int line = 0;        // 1-based
-    int keyPos = 0;      // offset of the key in the file text
-    QStringList path;    // heading titles, index = level (0 part … 4 subsubsection); may contain empties
-    int ownLevel = -1;   // >=0: this is the label of a heading of that level
-    QString env;         // innermost environment
-    bool commented = false;   // inside a commented-out chapter
+    int line = 0;        ///< 1-based
+    int keyPos = 0;      ///< offset of the key in the file text
+    QStringList path;    ///< heading titles, index = level (0 part … 4 subsubsection); may contain empties
+    int ownLevel = -1;   ///< >=0: this is the label of a heading of that level
+    QString env;         ///< innermost environment
+    bool commented = false;   ///< inside a commented-out chapter
 };
 
+/** @brief An equation, table or figure environment. */
 struct EnvItem {
     QString env;
     QString file;
@@ -121,23 +184,26 @@ struct EnvItem {
     bool commented = false;
 };
 
+/** @brief An \\includegraphics found in the document. */
 struct Graphic {
     QString arg;
     QString file;
     int line = 0;
-    int argPos = 0;      // offset of the argument in the file text
+    int argPos = 0;      ///< offset of the argument in the file text
     bool commented = false;
 };
 
+/** @brief A heading with its place in the hierarchy. */
 struct HeadingRec {
     int level = 0;
-    QStringList path;    // titles from part down to this heading (index = level)
+    QStringList path;    ///< titles from part down to this heading (index = level)
 };
 
+/** @brief Everything collected from one pass over the document. */
 struct Scan {
     QString root;
     QVector<HeadingRec> headings;
-    QStringList files;   // reading order
+    QStringList files;   ///< reading order
     QHash<QString, bool> fileCommented;
     QVector<LabelDef> labels;
     QVector<EnvItem> envs;
@@ -145,19 +211,32 @@ struct Scan {
     QStringList graphicsPath;
 };
 
+/** @brief Equation environments, without their starred forms. */
 const QSet<QString> &eqEnvs()
 {
     static const QSet<QString> s = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "subequations"};
     return s;
 }
 
+/** @brief Reads the document in order, following inclusions, and fills a Scan. */
 struct Walker {
     Scan &sc;
     QSet<QString> visited;
     QStringList stack = QStringList(7);   // current heading titles by level
 
+    /**
+     * @brief Creates a walker that writes into a scan.
+     *
+     * @param[in,out] s Scan to fill.
+     */
     explicit Walker(Scan &s) : sc(s) {}
 
+    /**
+     * @brief Reads a file and everything it includes; each file is read once.
+     *
+     * @param path File to read.
+     * @param commented True if the file is included from a commented-out line.
+     */
     void walk(const QString &path, bool commented)
     {
         if (visited.contains(path) || !QFileInfo(path).isFile()) return;
@@ -299,6 +378,12 @@ struct Walker {
     }
 };
 
+/**
+ * @brief Scans a whole document.
+ *
+ * @param master Path of the master file.
+ * @return Headings, labels, environments and graphics in reading order.
+ */
 Scan scanBook(const QString &master)
 {
     Scan sc;
@@ -326,6 +411,11 @@ QStringList bookFiles(const QString &master, bool includeAll)
     return files;
 }
 
+/**
+ * @brief The text of a file, from the cache when possible.
+ *
+ * @param path File to read.
+ */
 static QString textOf(const QString &path)
 {
     auto it = textCache().find(path);
@@ -390,7 +480,13 @@ Restructure::Plan replacePlan(const QVector<Match> &chosen, const QString &title
 // ---------------------------------------------------------------------------
 // Rebase
 
-// The significant words of a title, LaTeX removed.
+/**
+ * @brief The significant words of a title, LaTeX removed.
+ *
+ * @param title Heading title.
+ * @param[out] acronym Set to an acronym given in parentheses, if any; may be null.
+ * @return The words, without articles, prepositions and other small words.
+ */
 static QStringList significantWords(const QString &title, QString *acronym)
 {
     QString t = title;
@@ -439,9 +535,14 @@ QString titleToTag(const QString &title)
     return w;
 }
 
-// Short names for every heading, unique among the headings that share a parent:
-// when two would be equal, the initials of their following words are added
-// ("Charge balance functions", "Charge correlations" -> "ChargeBF", "ChargeC").
+/**
+ * @brief Short names for every heading, unique among the headings that share a parent: when two
+ *        would be equal, the initials of their following words are added ("Charge balance
+ *        functions", "Charge correlations" -> "ChargeBF", "ChargeC").
+ *
+ * @param headings Every heading of the document.
+ * @return Heading path -> short name.
+ */
 static QHash<QString, QString> headingTags(const QVector<HeadingRec> &headings)
 {
     auto keyOf = [](const QStringList &path) { return path.join(QChar(0x1f)); };
@@ -506,6 +607,12 @@ static QHash<QString, QString> headingTags(const QVector<HeadingRec> &headings)
     return tags;
 }
 
+/**
+ * @brief Maps the variants of a label prefix to one form, such as "eqn" to "eq".
+ *
+ * @param p Prefix as written.
+ * @return The normal form, or p itself if it is not known.
+ */
 static QString normalizePrefix(const QString &p)
 {
     static const QHash<QString, QString> map = {
@@ -522,6 +629,12 @@ static QString normalizePrefix(const QString &p)
     return map.value(p, p);
 }
 
+/**
+ * @brief Chooses a label prefix from the heading or environment the label belongs to.
+ *
+ * @param d Label.
+ * @return The prefix, or an empty string if the context does not tell.
+ */
 static QString prefixFromContext(const LabelDef &d)
 {
     if (d.ownLevel == 0) return "part";
@@ -536,6 +649,7 @@ static QString prefixFromContext(const LabelDef &d)
     return {};
 }
 
+/** @brief Expression that matches reference commands and captures their keys. */
 static const QRegularExpression &refRegex()
 {
     static const QRegularExpression re(
@@ -820,6 +934,13 @@ QVector<Finding> check(const QString &master, const QStringList &files, CheckKin
 // ---------------------------------------------------------------------------
 // Figure files
 
+/**
+ * @brief Finds an image in the project folder or the \\graphicspath folders.
+ *
+ * @param sc Scan of the document.
+ * @param arg Argument of \\includegraphics.
+ * @return Absolute path, or an empty string.
+ */
 static QString resolveImage(const Scan &sc, const QString &arg)
 {
     QStringList dirs{QString()};
@@ -832,8 +953,14 @@ static QString resolveImage(const Scan &sc, const QString &arg)
     return {};
 }
 
-// The chapter folder a file belongs to: nearest folder (from the file upwards)
-// whose main.tex starts a chapter.
+/**
+ * @brief The chapter folder a file belongs to: nearest folder (from the file upwards) whose
+ *        main.tex starts a chapter.
+ *
+ * @param root Folder of the master file.
+ * @param file File inside the project.
+ * @return The folder, or an empty string if the file is in no chapter folder.
+ */
 static QString chapterDirOf(const QString &root, const QString &file)
 {
     static const QRegularExpression ch(R"(^[^%\n]*\\chapter\*?\s*[\[{])", QRegularExpression::MultilineOption);

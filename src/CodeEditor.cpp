@@ -1,3 +1,8 @@
+/**
+ * @file CodeEditor.cpp
+ * @brief Implementation of the source editor, its gutter and its folding.
+ */
+
 #include "CodeEditor.h"
 #include "Dialogs.h"
 #include "DocumentManager.h"
@@ -43,36 +48,64 @@ namespace {
 
 const int kGutterMarks = 18;   // space on the left of line numbers for bookmarks/markers
 
+/** @brief The gutter of an editor; the editor paints it and handles its clicks. */
 class LineNumberArea : public QWidget {
 public:
+    /**
+     * @brief Creates the gutter.
+     *
+     * @param e Editor it belongs to.
+     */
     explicit LineNumberArea(CodeEditor *e) : QWidget(e), m_editor(e) {}
+    /** @brief The width the editor asks for. */
     QSize sizeHint() const override { return {m_editor->lineNumberAreaWidth(), 0}; }
 
 protected:
+    /**
+     * @brief Lets the editor paint the gutter.
+     *
+     * @param ev Event.
+     */
     void paintEvent(QPaintEvent *ev) override { m_editor->paintLineNumbers(ev); }
+    /**
+     * @brief Passes the click to the editor.
+     *
+     * @param ev Event.
+     */
     void mousePressEvent(QMouseEvent *ev) override { m_editor->gutterPressed(ev); }
 
 private:
     CodeEditor *m_editor;
 };
 
+/** @brief Bookmark number attached to a line of text. */
 struct BookmarkData : QTextBlockUserData {
     int number = 0;
 };
 
+/**
+ * @brief The bookmark number of a line, or 0.
+ *
+ * @param b Line.
+ */
 int bookmarkOf(const QTextBlock &b)
 {
     auto *d = dynamic_cast<BookmarkData *>(b.userData());
     return d ? d->number : 0;
 }
 
-// Recent edit positions per document; cursors move with the text.
+/** @brief Recent edit positions per document; cursors move with the text. */
 QHash<QTextDocument *, QList<QTextCursor>> &changeLog()
 {
     static QHash<QTextDocument *, QList<QTextCursor>> log;
     return log;
 }
 
+/**
+ * @brief Starts recording the edited positions of a document; at most 200 are kept.
+ *
+ * @param doc Document to follow.
+ */
 void trackChanges(QTextDocument *doc)
 {
     if (doc->property("mtTracked").toBool()) return;
@@ -92,6 +125,13 @@ void trackChanges(QTextDocument *doc)
     QObject::connect(doc, &QObject::destroyed, [doc]() { changeLog().remove(doc); });
 }
 
+/**
+ * @brief The text between two positions, with normal line breaks.
+ *
+ * @param doc Document.
+ * @param a Start position.
+ * @param b End position.
+ */
 QString rangeText(QTextDocument *doc, int a, int b)
 {
     QTextCursor c(doc);
@@ -114,6 +154,7 @@ QString rangeText(QTextDocument *doc, int a, int b)
 //   - \[ … \] spread over several lines.
 // Inside verbatim-like environments nothing else is looked at.
 
+/** @brief Environments whose content is not LaTeX, so it holds no folds. */
 const QSet<QString> &verbatimEnvs()
 {
     static const QSet<QString> s = {"verbatim", "verbatim*", "Verbatim", "Verbatim*", "BVerbatim",
@@ -122,6 +163,11 @@ const QSet<QString> &verbatimEnvs()
     return s;
 }
 
+/**
+ * @brief A line without its trailing comment.
+ *
+ * @param line One line of LaTeX.
+ */
 QString stripComment(const QString &line)
 {
     for (int k = 0; k < line.size(); ++k) {
@@ -133,11 +179,18 @@ QString stripComment(const QString &line)
     return line;
 }
 
+/** @brief The regions of a text that can be folded. */
 struct FoldInfo {
-    QHash<int, int> regions;   // start block -> end block (the largest region starting there)
-    int documentStart = -1;    // line of \begin{document}
+    QHash<int, int> regions;   ///< start block -> end block (the largest region starting there)
+    int documentStart = -1;    ///< line of \\begin{document}
 };
 
+/**
+ * @brief Finds the sections, environments and multi-line displays that can be folded.
+ *
+ * @param lines Lines of the document.
+ * @return The regions, by zero-based line.
+ */
 FoldInfo computeFolds(const QStringList &lines)
 {
     static const QRegularExpression heading(
@@ -213,9 +266,14 @@ FoldInfo computeFolds(const QStringList &lines)
     return info;
 }
 
-// Fold state of one document, shared by every editor that shows it.
+/** @brief Fold state of one document, shared by every editor that shows it. */
 class FoldState : public QObject {
 public:
+    /**
+     * @brief The fold state of a document, created on first use.
+     *
+     * @param doc Document.
+     */
     static FoldState *of(QTextDocument *doc)
     {
         if (auto *o = doc->property("mtFoldState").value<QObject *>()) return static_cast<FoldState *>(o);
@@ -224,20 +282,32 @@ public:
 
     QTextDocument *doc;
     FoldInfo info;
-    QList<QTextCursor> folded;           // at the start of each folded start line; moves with the text
-    QList<QPointer<QWidget>> views;      // gutters and viewports to repaint
+    QList<QTextCursor> folded;           ///< at the start of each folded start line; moves with the text
+    QList<QPointer<QWidget>> views;      ///< gutters and viewports to repaint
     QList<QPointer<CodeEditor>> editors;
     QTimer timer;
 
+    /** @brief Finds the regions again now if an edit is waiting to be processed. */
     void ensureFresh()
     {
         if (timer.isActive()) { timer.stop(); recompute(); }
     }
+    /**
+     * @brief Tells whether the region starting on a line is folded.
+     *
+     * @param start Zero-based line.
+     */
     bool isFolded(int start) const
     {
         for (const QTextCursor &c : folded) if (c.blockNumber() == start) return true;
         return false;
     }
+    /**
+     * @brief Folds or unfolds the region starting on a line.
+     *
+     * @param start Zero-based line.
+     * @param on True to fold.
+     */
     void setFolded(int start, bool on)
     {
         for (int k = folded.size() - 1; k >= 0; --k)
@@ -245,7 +315,12 @@ public:
         if (on && info.regions.contains(start)) folded.append(QTextCursor(doc->findBlockByNumber(start)));
         apply();
     }
-    // Unfolds every folded region that hides this block.
+    /**
+     * @brief Unfolds every folded region that hides this block.
+     *
+     * @param block Zero-based line.
+     * @return True if a fold was opened.
+     */
     bool unfoldContaining(int block)
     {
         bool any = false;
@@ -256,6 +331,7 @@ public:
         if (any) apply();
         return any;
     }
+    /** @brief Finds the regions again and updates what is hidden. */
     void recompute()
     {
         QStringList lines;
@@ -264,9 +340,12 @@ public:
         info = computeFolds(lines);
         apply(true);
     }
-    // keepCursorsVisible: after an edit, a fold that would now hide an
-    // editor's cursor (a region grew because a heading or \end was edited
-    // away) is opened instead.
+    /**
+     * @brief Hides and shows lines to match the folded regions, and repaints the editors.
+     *
+     * @param keepCursorsVisible Open a fold that would now hide an editor's cursor, because its
+     *        region grew after an edit.
+     */
     void apply(bool keepCursorsVisible = false)
     {
         QList<int> cursors;
@@ -299,6 +378,11 @@ public:
     }
 
 private:
+    /**
+     * @brief Attaches a fold state to a document and follows its edits.
+     *
+     * @param d Document.
+     */
     explicit FoldState(QTextDocument *d) : QObject(d), doc(d)
     {
         doc->setProperty("mtFoldState", QVariant::fromValue<QObject *>(this));
@@ -313,7 +397,13 @@ private:
         recompute();
     }
 
-    // Editing a folded line, or hidden text (Replace All, undo …), opens the fold.
+    /**
+     * @brief Editing a folded line, or hidden text (Replace All, undo …), opens the fold.
+     *
+     * @param pos Position of the edit.
+     * @param removed Characters removed.
+     * @param added Characters added.
+     */
     void onEdit(int pos, int removed, int added)
     {
         if (folded.isEmpty()) return;
@@ -1201,6 +1291,12 @@ bool CodeEditor::sortLines()
 // ---------------------------------------------------------------------------
 // Text operations
 
+/**
+ * @brief Puts a text in title case, leaving LaTeX commands alone.
+ *
+ * @param text Text.
+ * @param smart Keep small words such as "of" and "the" in lower case.
+ */
 static QString titleCase(const QString &text, bool smart)
 {
     static const QSet<QString> small = {"a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet",
@@ -1381,6 +1477,12 @@ void CodeEditor::setLogMarkers(const QHash<int, int> &markers)
 
 namespace {
 
+/**
+ * @brief Tells whether a character is escaped by a backslash.
+ *
+ * @param text Text.
+ * @param i Index of the character.
+ */
 bool isEscapedAt(const QString &text, int i)
 {
     int n = 0;
@@ -1388,6 +1490,7 @@ bool isEscapedAt(const QString &text, int i)
     return n % 2 == 1;
 }
 
+/** @brief Environments that hold display math. */
 const QSet<QString> &mathEnvironments()
 {
     static const QSet<QString> s = {"equation", "equation*", "align", "align*", "alignat", "alignat*", "gather",
@@ -1396,6 +1499,13 @@ const QSet<QString> &mathEnvironments()
     return s;
 }
 
+/**
+ * @brief Creates an entry of the completion list.
+ *
+ * @param match Text the typed prefix is compared with.
+ * @param insert Text or snippet to insert.
+ * @param note Remark shown beside it; may be empty.
+ */
 QStandardItem *completionItem(const QString &match, const QString &insert, const QString &note)
 {
     auto *it = new QStandardItem(note.isEmpty() ? match : match + "    " + note);
@@ -1405,11 +1515,21 @@ QStandardItem *completionItem(const QString &match, const QString &insert, const
     return it;
 }
 
+/**
+ * @brief A place as "file:line", without the folder.
+ *
+ * @param loc Place in the source.
+ */
 QString shortLocation(const SourceLoc &loc)
 {
     return QString("%1:%2").arg(QFileInfo(loc.file).fileName()).arg(loc.line);
 }
 
+/**
+ * @brief The trimmed text of a source line.
+ *
+ * @param loc Place in the source.
+ */
 QString sourceLine(const SourceLoc &loc)
 {
     const QStringList lines = DocumentManager::instance()->textFor(loc.file).split('\n');

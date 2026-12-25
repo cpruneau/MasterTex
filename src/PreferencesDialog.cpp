@@ -1,3 +1,8 @@
+/**
+ * @file PreferencesDialog.cpp
+ * @brief Implementation of the Preferences window.
+ */
+
 #include "PreferencesDialog.h"
 
 #include "Preferences.h"
@@ -42,6 +47,11 @@ namespace {
 const char *kPendingNote = QT_TRANSLATE_NOOP("PreferencesDialog",
     "Not active yet — these settings are saved now and used once the feature is added to MasterTex.");
 
+/**
+ * @brief Creates an explanatory note in gray.
+ *
+ * @param text Text.
+ */
 QLabel *grayNote(const QString &text)
 {
     auto *l = new QLabel(text);
@@ -50,6 +60,11 @@ QLabel *grayNote(const QString &text)
     return l;
 }
 
+/**
+ * @brief A small icon filled with a color.
+ *
+ * @param c Color.
+ */
 QIcon swatch(const QColor &c)
 {
     QPixmap pm(28, 14);
@@ -57,6 +72,12 @@ QIcon swatch(const QColor &c)
     return QIcon(pm);
 }
 
+/**
+ * @brief One of a command's shortcuts as text, or an empty string.
+ *
+ * @param keys Shortcuts.
+ * @param index Which one.
+ */
 QString keysText(const QList<QKeySequence> &keys, int index)
 {
     return index < keys.size() ? keys[index].toString(QKeySequence::NativeText) : QString();

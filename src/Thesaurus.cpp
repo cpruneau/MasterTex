@@ -1,3 +1,8 @@
+/**
+ * @file Thesaurus.cpp
+ * @brief Implementation of the thesaurus.
+ */
+
 #include "Thesaurus.h"
 
 #include "Preferences.h"
@@ -21,7 +26,7 @@ namespace Thesaurus {
 
 namespace {
 
-// Index of the .dat file: lower-case word -> offset of its entry line.
+/** @brief Index of the .dat file: lower-case word -> offset of its entry line. */
 struct Index {
     QString path;
     QDateTime modified;
@@ -29,6 +34,7 @@ struct Index {
     QHash<QString, qint64> offsets;
 };
 
+/** @brief The index of the current database, rebuilt when the file changes. */
 Index &index()
 {
     static Index idx;

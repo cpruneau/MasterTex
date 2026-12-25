@@ -1,3 +1,9 @@
+/**
+ * @file livetest.cpp
+ * @brief Tests of live collaboration: syncing, simultaneous edits, own-edit undo, offline merging,
+ *        hosting and hub restart.
+ */
+
 #include "LiveSession.h"
 #include "LiveHub.h"
 #include "LiveDoc.h"
@@ -20,6 +26,13 @@
 static int fails = 0, checks = 0;
 #define CHECK(c, msg) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL: %s (line %d)\n", msg, __LINE__); } else std::printf("ok: %s\n", msg); } while (0)
 
+/**
+ * @brief Processes events until a condition holds.
+ *
+ * @param cond Condition.
+ * @param ms Longest wait in milliseconds.
+ * @return False if the time ran out.
+ */
 static bool waitFor(std::function<bool()> cond, int ms = 8000)
 {
     QElapsedTimer t; t.start();
@@ -29,11 +42,27 @@ static bool waitFor(std::function<bool()> cond, int ms = 8000)
     }
     return true;
 }
+/**
+ * @brief Processes events for a while.
+ *
+ * @param ms Duration in milliseconds.
+ */
 static void pump(int ms) { QElapsedTimer t; t.start(); while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 20); }
+/**
+ * @brief Writes a file, creating its folder.
+ *
+ * @param p Path.
+ * @param d Content.
+ */
 static void write(const QString &p, const QByteArray &d) { QDir().mkpath(QFileInfo(p).path()); QFile f(p); f.open(QIODevice::WriteOnly); f.write(d); }
+/**
+ * @brief Reads a file.
+ *
+ * @param p Path.
+ */
 static QByteArray read(const QString &p) { QFile f(p); f.open(QIODevice::ReadOnly); return f.readAll(); }
 
-// A second peer that speaks the protocol directly.
+/** @brief A second peer that speaks the protocol directly. */
 struct RawPeer : QObject {
     QTcpSocket sock;
     QByteArray buf;
@@ -42,12 +71,23 @@ struct RawPeer : QObject {
     QList<Live::FileEntry> files;
     QStringList peers;
     bool welcomed = false;
+    /**
+     * @brief Connects to a hub on this machine and introduces itself.
+     *
+     * @param port TCP port.
+     * @param name Name shown to the others.
+     */
     void connectTo(quint16 port, const QString &name) {
         connect(&sock, &QTcpSocket::readyRead, this, [this]() { buf += sock.readAll(); QList<QByteArray> fr; Live::takeFrames(&buf, &fr); for (auto &f : fr) handle(f); });
         sock.connectToHost("127.0.0.1", port);
         sock.waitForConnected(3000);
         sock.write(Live::frame(Live::Msg::Hello, Live::kProtocolVersion, name, quint64(4242)));
     }
+    /**
+     * @brief Handles one message.
+     *
+     * @param bytes The message.
+     */
     void handle(const QByteArray &bytes) {
         QDataStream in(bytes); in.setVersion(QDataStream::Qt_6_0);
         quint8 t; in >> t;
@@ -65,12 +105,32 @@ struct RawPeer : QObject {
         default: break;
         }
     }
+    /**
+     * @brief Makes a local edit and sends it.
+     *
+     * @param p File path.
+     * @param pos Start of the range.
+     * @param removed Characters to remove.
+     * @param ins Text to insert.
+     */
     void edit(const QString &p, int pos, int removed, const QString &ins) {
         sock.write(Live::frame(Live::Msg::Update, p, docs[p]->replace(pos, removed, ins)));
     }
+    /**
+     * @brief The text of a shared file.
+     *
+     * @param p File path.
+     */
     QString text(const QString &p) { return docs.count(p) ? docs[p]->text() : QString(); }
 };
 
+/**
+ * @brief Runs the checks.
+ *
+ * @param argc Number of arguments.
+ * @param argv Arguments.
+ * @return 0 if every check passed.
+ */
 int main(int argc, char **argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");

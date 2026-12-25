@@ -16,3 +16,6 @@ CMakeFiles/
 
 # Bundled app
 dist/
+
+# Web site (kept outside GitHub)
+website/
