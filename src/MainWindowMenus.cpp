@@ -758,6 +758,7 @@ void MainWindow::createOtherMenus()
     QAction *aboutAct = act(tr("&About MasterTex"), QKeySequence(), [this]() { about(); });
     aboutAct->setMenuRole(QAction::AboutRole);
     help->addAction(aboutAct);
+    help->addAction(act(tr("Third-Party Licenses"), QKeySequence(), [this]() { showLicenses(); }));
     help->addAction(act(tr("LaTeX Wikibook"), QKeySequence(), []() {
         QDesktopServices::openUrl(QUrl("https://en.wikibooks.org/wiki/LaTeX"));
     }));

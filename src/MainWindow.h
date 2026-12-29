@@ -440,6 +440,8 @@ private:
     void refreshPreview();        // reload the PDF pane after a build, per the update style
     /** @brief Shows the About box. */
     void about();
+    /** @brief Shows the notices and licences of the libraries MasterTex uses. */
+    void showLicenses();
 
     /**
      * @brief Changes the font size of all editors of this window.

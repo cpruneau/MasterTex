@@ -43,10 +43,16 @@ This division is helpful until the document has to change. Moving a section to a
 
 This paper describes how these requirements shaped the design (Section~\ref{sec:design}), how operations on the whole document are carried out (Section~\ref{sec:restructure}), and how authors review and write together (Section~\ref{sec:collab}). Section~\ref{sec:evaluation} reports measurements of scaling and reversibility.
 
-\section{Related work}
+\section{Brief Summary of Existing Tex Tools  and Resources}
 \label{sec:related}
 
-\paragraph{Desktop editors.} TeXworks~\cite{texworks} set out to lower the barrier to entry with a simple editor and an integrated PDF preview. TeXstudio~\cite{texstudio} detects the root document of a multi-file project, recognises the relations between loaded files, and offers structure and table-of-contents views. LaTeX Workshop~\cite{latexworkshop} adds compilation, preview and multi-file support to Visual Studio Code. \MT{} shares many of these functions. Its emphasis is on using the document model to \emph{modify} the project: files, folders, headings and paths change together as one reversible operation. Other existing TEX editors, even the very well-designed overleaf editor do not have this capacity. 
+Beyond the basic \TeX\ distributions, several APPs and codes are already available to edit \TeX\ documents, identify differences between files or versions and carry out concurrent editing.
+
+\paragraph{Desktop editors.} TeXworks~\cite{texworks} set out to lower the barrier to entry with a simple editor and an integrated PDF preview. TeXstudio~\cite{texstudio} detects the root document of a multi-file project, recognises the relations between loaded files, and offers structure and table-of-contents views. LaTeX Workshop~\cite{latexworkshop} adds compilation, preview and multi-file support to Visual Studio Code. 
+
+These APPs set the minimum requirements for the design and operation of \MT. 
+\MT{} is indeed designed from the groud up to feature the same functionality provided by these APPs. However, its added  emphasis is on using the document model to \emph{modify} the project: files, folders, headings and paths change together as one reversible operation.
+\MT{} is also build to enable concurrent editing of several \TeX\ files, each in their own pane, docked into the main APP or undocked as separate OS windows. Other existing TEX editors, even the very well-designed overleaf editor do not have these attributes. 
 
 \paragraph{Online editing.} Overleaf~\cite{overleaf} provides simultaneous editing, tracked changes and comments in a browser, with a server coordinating concurrent edits. \MT{} offers comparable forms of collaboration in a desktop application. Projects remain ordinary folders on the authors' computers, and the shared copy resides on a machine the authors choose.
 
@@ -105,7 +111,7 @@ Each file has a single in-memory document, shared by every tab and window that d
 \subsection{No assumed document size}
 \label{sec:size}
 
-\MT{} has no separate mode for small or large work. A single file is a document whose inclusion tree has one node, and the same browsers, checks and operations apply to it. The number of files and their length are not bounded by the design; the practical bounds are memory and processing time, which we measure in Section~\ref{sec:evaluation}.
+\MT{} has no separate mode for small or large work. A single file is a document whose inclusion tree has one node, and the same browsers, checks and operations apply to it. The number of files and their length are not bounded by the design; the practical bounds are memory and processing time, which we discuss in Section~\ref{sec:evaluation}.
 
 What does vary with size is how authors like to organise files. \MT{} supports three layouts. In \emph{Classic}, all figures share one folder, which suits an article. In \emph{Master}, each part and chapter has its own folder with its figures and reference material. In \emph{FreeStyle}, the author arranges the files and \MT{} never moves them. The layout determines where files go during the operations described next.
 
@@ -254,11 +260,24 @@ Finally, the results support the decision not to design for one kind of document
 
 We have presented \MT{}, a \LaTeX{} editor built around a model of the whole document. The model supports navigation, checking, and changes that span files, with a preview beforehand and exact undo afterwards. Review information remains in the source, and several authors can write together on machines of their own choosing. Measurements from one file to ten thousand show that a single design can serve documents over a very wide range of sizes.
 
-\section*{Availability}
-The source code is available at \url{https://github.com/cpruneau/MasterTex}. \todo{Author: add the licence, release number and archived version.}
 
-\section*{Use of artificial intelligence}
-\todo{Author: to be completed in your own words. State which tools were used, for which parts of the design, code, tests, documentation and this manuscript, and how the results were reviewed.} Claude (Anthropic) contributed to the \MT{} source code, wrote and ran the benchmarks of Section~\ref{sec:evaluation}, and prepared the first draft of this manuscript.
+\section*{Availability}
+
+\MT\ user and reference manuals are publicly available at \url{http://www.pruneau.wayne.edu/mastertex/}. The source code is available at \url{https://github.com/cpruneau/MasterTex}. 
+
+\section*{Licensing}
+
+\MT{} uses the open-source edition of the Qt~6 framework, under the GNU
+Lesser General Public License, version~3, and the Yrs library, under the MIT
+License. These components remain subject to their own licences. The licence
+of \MT{} itself has not yet been determined; until then, no permission
+to redistribute or modify its source code is implied.
+
+
+\section*{Acknowledgements}
+
+This paper was edited with \MT.  The concept and global design of \MT\ are the work of the authors, who acknowledge support from the US Department of Energy under grant No. DE-FG02-92ER40713.  The authors additionally acknowledge the use of Claude Opus 5.5/5.6, by Anthropic PBC, towards fact finding, the creation of the $C++$ \MT\ source code, the many performed tests of the APP and benchmarks reported in Section~\ref{sec:evaluation}, the creation of a website for \MT\ (see http://www.pruneau.wayne.edu), as well as the writing of a draft of this manuscript. 
+
 
 \bibliographystyle{unsrt}
 \bibliography{refs}

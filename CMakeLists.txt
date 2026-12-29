@@ -122,6 +122,18 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Licences of the libraries used (Help > Third-Party Licenses). They are built
+# into the program, and deploy.sh also puts them in the app and in the .dmg.
+set(LICENSE_DIR ${CMAKE_CURRENT_BINARY_DIR}/licenses)
+configure_file(licenses/NOTICES.txt.in ${LICENSE_DIR}/NOTICES.txt @ONLY)
+set(LICENSE_FILES ${LICENSE_DIR}/NOTICES.txt)
+foreach(name LGPL-3.0.txt GPL-3.0.txt Rust-libraries.txt)
+    configure_file(licenses/${name} ${LICENSE_DIR}/${name} COPYONLY)
+    list(APPEND LICENSE_FILES ${LICENSE_DIR}/${name})
+endforeach()
+qt_add_resources(MasterTex "licenses" PREFIX "/licenses" BASE ${LICENSE_DIR} FILES ${LICENSE_FILES})
+
+# ---------------------------------------------------------------------------
 # Live collaboration (Collaborate menu, mastertex-hub). Needs Qt Network and
 # Rust's cargo (https://rustup.rs) to build Yrs, the CRDT that merges edits.
 # Without them MasterTex builds without live collaboration.
@@ -178,6 +190,9 @@ install(TARGETS MasterTex
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+if(NOT APPLE)
+    install(FILES ${LICENSE_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/mastertex/licenses)
+endif()
 # Qt 6.5 renamed this option; Qt 6.4 (Ubuntu 24.04's packages) only knows the old name.
 if(Qt6_VERSION VERSION_LESS 6.5)
     set(MASTERTEX_DEPLOY_OUTPUT FILENAME_VARIABLE)

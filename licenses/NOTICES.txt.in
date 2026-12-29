@@ -1,0 +1,56 @@
+THIRD-PARTY SOFTWARE IN MASTERTEX @PROJECT_VERSION@
+
+MasterTex uses the libraries below. Each remains under its own licence, which
+applies to that library and not to MasterTex itself.
+
+
+1. Qt @Qt6_VERSION@
+----------------------------------------------------------------------------
+
+MasterTex uses the Qt libraries: Qt Core, Qt GUI, Qt Widgets, Qt Network, and
+Qt PDF, with the Qt modules and plugins that these need.
+
+Copyright (C) The Qt Company Ltd. and other contributors.
+
+Qt is used under the GNU Lesser General Public License, version 3 (LGPLv3).
+The licence is in LGPL-3.0.txt; it adds permissions to the GNU General Public
+License, version 3, which is in GPL-3.0.txt. Qt comes without any warranty, as
+these licences explain. Qt is a trademark of The Qt Company Ltd.
+
+Qt has not been modified for MasterTex.
+
+Source code of Qt @Qt6_VERSION@:
+    https://download.qt.io/official_releases/qt/@Qt6_VERSION_MAJOR@.@Qt6_VERSION_MINOR@/@Qt6_VERSION@/
+Older versions move to:
+    https://download.qt.io/archive/qt/
+
+Using your own version of Qt: MasterTex is linked to Qt dynamically, so you may
+replace Qt with a modified, compatible version, and you may examine MasterTex
+as needed to debug such changes.
+  - macOS: replace the frameworks in MasterTex.app/Contents/Frameworks (and the
+    plugins in Contents/PlugIns), then sign the app again:
+        codesign --force --deep --sign - MasterTex.app
+  - Linux: MasterTex uses the Qt libraries installed on the computer.
+
+Qt itself contains software by others. In particular, Qt PDF contains PDFium
+(BSD licence), Abseil (Apache 2.0), FreeType (FreeType License), ICU (MIT),
+libjpeg-turbo (IJG, BSD and Zlib), libpng (libpng licence), zlib (Zlib),
+fast_float (MIT) and code of the Chromium Project (BSD). This software is based
+in part on the work of the FreeType Team and of the Independent JPEG Group.
+The complete list for each version of Qt, with copyrights and licence texts:
+    https://doc.qt.io/qt-6/licenses-used-in-qt.html
+    https://doc.qt.io/qt-6/qtpdf-licensing.html
+Packages made by deploy.sh also hold Qt's own lists for the exact version used,
+in the files *.spdx, when the Qt installation provides them.
+
+
+2. Yrs
+----------------------------------------------------------------------------
+
+Live collaboration uses Yrs and its C interface yffi, version 0.28.2, by Kevin
+Jahns and Bartosz Sypytkowski, under the MIT License.
+    https://github.com/y-crdt/y-crdt
+
+Yrs uses other libraries written in Rust, and the Rust standard library. They
+are under the MIT License, or offer it as a choice, and are used under it.
+Their notices are in Rust-libraries.txt.

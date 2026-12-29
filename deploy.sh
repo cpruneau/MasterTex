@@ -62,6 +62,25 @@ for rp in $(otool -l "$EXE" | awk '/cmd LC_RPATH/{getline; getline; print $2}');
 done
 otool -l "$EXE" | awk '/cmd LC_RPATH/{getline; getline; print "    rpath: " $2}'
 
+# ---- licences of Qt, Yrs and the other libraries -----------------------------
+# Must come before signing: the signature covers these files.
+echo "==> Adding third-party licences"
+LICENSES="$APP/Contents/Resources/licenses"
+mkdir -p "$LICENSES"
+for f in NOTICES.txt LGPL-3.0.txt GPL-3.0.txt Rust-libraries.txt; do
+    cp "build-release/licenses/$f" "$LICENSES/"   # stops here if one is missing
+done
+# Qt's own lists of the software inside it, for exactly this version (Qt 6.8 and later)
+for m in qtbase qtsvg qtwebengine; do
+    found=0
+    for f in "$QT_DIR/sbom/$m"-*.spdx; do
+        [[ -f "$f" ]] || continue
+        cp "$f" "$LICENSES/"
+        found=1
+    done
+    [[ $found == 1 ]] || echo "    note: no $m list in $QT_DIR/sbom; NOTICES.txt links to Qt's web page instead"
+done
+
 # Bundling rewrites library paths, which breaks code signatures; Apple Silicon
 # refuses to run unsigned code, so re-sign the whole bundle.
 if [[ -z "${SIGN_ID:-}" ]]; then
@@ -97,6 +116,7 @@ if [[ $MAKE_DMG == 1 ]]; then
     STAGE=$(mktemp -d)
     cp -R "$APP" "$STAGE/"
     ln -s /Applications "$STAGE/Applications"
+    cp -R "$LICENSES" "$STAGE/Third-Party Licenses"
     hdiutil create -volname MasterTex -srcfolder "$STAGE" -ov -format UDZO "dist/MasterTex-$VERSION.dmg" >/dev/null
     rm -rf "$STAGE"
     echo "==> dist/MasterTex-$VERSION.dmg"

@@ -36,6 +36,8 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
+#include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
@@ -1747,5 +1749,31 @@ void MainWindow::about()
     QMessageBox::about(this, tr("About MasterTex"),
         tr("<h3>MasterTex %1</h3>"
            "<p>A LaTeX editor for large multi-file projects.</p>"
-           "<p>Built with Qt %2.</p>").arg(QApplication::applicationVersion(), qVersion()));
+           "<p>Uses Qt %2 under the GNU LGPL version 3, and Yrs under the MIT License. "
+           "See Help &gt; Third-Party Licenses.</p>").arg(QApplication::applicationVersion(), qVersion()));
+}
+
+void MainWindow::showLicenses()
+{
+    auto *dlg = new QDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(tr("Third-Party Licenses"));
+    auto *tabs = new QTabWidget;
+    const QList<QPair<QString, QString>> pages = {{tr("Notices"), "NOTICES.txt"}, {"LGPL 3", "LGPL-3.0.txt"},
+                                                  {"GPL 3", "GPL-3.0.txt"}, {tr("Rust Libraries"), "Rust-libraries.txt"}};
+    for (const auto &page : pages) {
+        QFile file(":/licenses/" + page.second);
+        auto *text = new QPlainTextEdit;
+        text->setReadOnly(true);
+        text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        if (file.open(QIODevice::ReadOnly)) text->setPlainText(QString::fromUtf8(file.readAll()));
+        tabs->addTab(text, page.first);
+    }
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+    auto *lay = new QVBoxLayout(dlg);
+    lay->addWidget(tabs);
+    lay->addWidget(buttons);
+    dlg->resize(760, 620);
+    dlg->show();
 }

@@ -204,6 +204,13 @@ a base `Figures/` → Classic, otherwise FreeStyle).
 | `third_party/yrs/` | Vendored Yrs C bindings (yffi, MIT), built with cargo |
 | `design/collaboration-plan.md` | Plan for collaboration phases 1–4 |
 
+## Third-party software
+
+MasterTex uses Qt 6 under the GNU LGPL version 3 and Yrs under the MIT License, with other libraries
+under the MIT License. Notices and licences are in `licenses/`, in Help > Third-Party Licenses, and in
+the app and .dmg made by `deploy.sh`. After updating `third_party/yrs`, update
+`licenses/Rust-libraries.txt` too. MasterTex's own license has not been chosen yet.
+
 ## Next milestones (proposed)
 
 1. Restructuring with dependencies: move a section or chapter (with its figures) to another

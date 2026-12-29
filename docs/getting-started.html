@@ -54,7 +54,7 @@ open build/MasterTex.app</code></pre>
 <pre><code>./deploy.sh            # dist/MasterTex.app and dist/MasterTex-&lt;version&gt;.dmg
 ./deploy.sh --no-dmg   # the app only
 QT_DIR=~/Qt/6.12.0/macos ./deploy.sh   # if Qt is not found automatically</code></pre>
-<p><code>deploy.sh</code> builds a Release version, copies the Qt frameworks and plugins into the app, signs it ad hoc and checks that nothing still points at your Qt installation. The app is not notarized: on another Mac, right-click it and choose <strong>Open</strong> the first time.</p>
+<p><code>deploy.sh</code> builds a Release version, copies the Qt frameworks and plugins into the app, adds the licences of the libraries it uses, signs it ad hoc and checks that nothing still points at your Qt installation. The app is not notarized: on another Mac, right-click it and choose <strong>Open</strong> the first time.</p>
 
 <h2 id="creating-a-new-book">Creating a new book</h2>
 <p>Choose <span class="menu">File › New Project…</span> <kbd>⌥⌘N</kbd> and fill in:</p>
