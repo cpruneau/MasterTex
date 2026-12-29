@@ -1,0 +1,265 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage[skip=8pt]{caption}
+\usepackage{needspace}
+\usepackage{graphicx,booktabs,xcolor,listings,amsmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+% Open items for the author show in red. Search for \todo before submission.
+\newcommand{\todo}[1]{\textcolor{red!75!black}{[#1]}}
+\newcommand{\MT}{MasterTex}
+\newcommand{\cmd}[1]{\texttt{\textbackslash #1}}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,frame=single,framesep=5pt,rulecolor=\color{black!30}}
+
+\title{\MT{}: a project-centred editor\\for \LaTeX{} documents of any size}
+\author{Claude Pruneau\\[2pt]
+\small Department of Physics and Astronomy, Wayne State University, Detroit, Michigan, USA}
+\date{Draft, 22 December 2026}
+
+\begin{document}
+\emergencystretch=2em
+\maketitle
+
+\begin{abstract}
+A \LaTeX{} document is often a set of linked files rather than one text: a master file, the files it includes, figures, and bibliographies, tied together by paths, labels and citation keys. Most editing operations nevertheless act on one file at a time, and the author must keep the links consistent. We present \MT{}, a desktop editor whose unit of work is the whole document. It maintains a model of the document that follows every inclusion and reads unsaved text directly from the editor. This model supports navigation, consistency checks, and operations that change many files at once. Such operations are previewed before anything is written, recorded in a journal, and reversible. Suggested changes and comments are stored in the source as \LaTeX{} comments, so they travel with any version control system and the file still compiles. Several authors can also edit the same document simultaneously, with changes merged by a conflict-free replicated data type. The design sets no minimum or maximum document size: the same model serves a one-page note and a work spread over thousands of files. In measurements on synthetic documents, the model was built in 12~ms for 101 files and in 3.5~s for 10\,001 files. In 1174 randomly generated restructuring operations, every document remained consistent, and every undo restored the original files byte for byte.
+\end{abstract}
+
+\section{Introduction}
+
+\LaTeX{}~\cite{lamport} lets an author divide a document into as many files as is convenient. A letter fits in one file. An article may keep its figures and bibliography apart. A thesis, a set of lecture notes, a collaboration report or a book is commonly divided by chapter and section, with figures stored beside the text that uses them.
+
+This division is helpful until the document has to change. Moving a section to another chapter can require editing two files, moving a third, relocating its figures, changing heading levels, and correcting every path that pointed to the old location. A single omission produces a missing file or a broken reference, often discovered only at the next compilation. Renaming a figure or bringing order to a set of labels raises the same difficulty. The structure belongs to the document, but the editing tools see files.
+
+\MT{} was created to close this gap. The immediate motivation was the author's experience writing a large multi-file textbook with a commonly available tex editor. The textbook considered is meant to be a comprehensive overview  of heavy ion physics, a branch of high energy physics dedicated to the study of collisions of nuclei at extremely high energy towards the study of the primeval phase of matter known as quark gluon plasma (QGP). Remarkably, heavy ion physivcs has become a very broad field of research encompassing several specialized (sub)-disciplines. A textbook on these topics consequently involves several parts covering both theoretical and experimental methods  as well as a review of basic concepts in nuclear and particle physics and several chapters discussing statistical techniques involving measurements of correlation functions, a type of physics observables used frequently in heavy ion research. As the project evolved, starting from its modest beginnings, the authors realized that some chapters and sections originally set to be in one particular part of the book had to be moved elsewhere. The task is conceptually simple but, in practice, it is quite easy to make mistakes and miss some of the content to be moved. Additionally, in the context of very large projects, it is convenient to attach locators to the labels of sections, sub-sections, equations, figures, and so on. For instance, an equation in the special relativity chapter could be labelled `eq:CM:SR:Emc2', where CM stands for classical mechanics and SR for special relativity.  This enables the author to keep track of where things belong and where references point to. Evidently, this good intent is spoiled when large swats of text (with sections, subsections, etc) are moved from one place to another in the book. Following such changes can be overwhelming for a human but lists of things are easily manipulated by a program. MasterTex was thus designed to implicitly invoke a particular hierarchical naming scheme for labels of sections, subsections, equations and so on. When components of the text are moved in new locations, it is then possible for MasterTex to recognize the changes and appropriately relabel sections, sub-sections, figures and so on. A connected issue arises with the management of figures and tables. We found that keeping a single folder of all figures (tables) with sub-folders corresponding to different parts of a book may be prone to quick confusion and utter disaster. One must remain organized, otherwise it becomes difficult to locate figures and tables. By our experience, the simplest way to achieve this is to co-locate the figures and other ancillary materials with the narrative they belong to. Evidently, when the narrative is moved from one place to another, the figures and other materials must also be moved. This is once again tedious and prone to mistakes if a human is in charge but it becomes trivial for a well designed program. Our intent was thus to equip MasterTex with such capabilities from the ground up.  These needs are not specific to books, however. They may arise whenever text, figures and references are linked, and the solution should cost nothing to the author of a short note. We therefore adopted three requirements:
+\begin{enumerate}
+  \item \textbf{The document is the unit of work.} Navigation, checking and editing should operate on everything reachable from the master file, whether that is one file or thousands.
+  \item \textbf{Changes across files must be safe.} The author should see what will happen beforehand and be able to undo it exactly afterwards.
+  \item \textbf{The source remains ordinary \LaTeX{}.} Nothing the editor stores in the text should prevent a co-author from compiling or editing it with other tools.
+\end{enumerate}
+
+This paper describes how these requirements shaped the design (Section~\ref{sec:design}), how operations on the whole document are carried out (Section~\ref{sec:restructure}), and how authors review and write together (Section~\ref{sec:collab}). Section~\ref{sec:evaluation} reports measurements of scaling and reversibility.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Desktop editors.} TeXworks~\cite{texworks} set out to lower the barrier to entry with a simple editor and an integrated PDF preview. TeXstudio~\cite{texstudio} detects the root document of a multi-file project, recognises the relations between loaded files, and offers structure and table-of-contents views. LaTeX Workshop~\cite{latexworkshop} adds compilation, preview and multi-file support to Visual Studio Code. \MT{} shares many of these functions. Its emphasis is on using the document model to \emph{modify} the project: files, folders, headings and paths change together as one reversible operation. Other existing TEX editors, even the very well-designed overleaf editor do not have this capacity. 
+
+\paragraph{Online editing.} Overleaf~\cite{overleaf} provides simultaneous editing, tracked changes and comments in a browser, with a server coordinating concurrent edits. \MT{} offers comparable forms of collaboration in a desktop application. Projects remain ordinary folders on the authors' computers, and the shared copy resides on a machine the authors choose.
+
+\paragraph{Marking changes.} The \texttt{latexdiff} program~\cite{latexdiff} compares two versions of a file and marks the differences for typesetting. \MT{} instead records each suggestion as it is made, with its author and time, inside the working source.
+
+\paragraph{Concurrent editing.} Conflict-free replicated data types (CRDTs) guarantee that copies which have received the same updates converge~\cite{crdt}. The YATA algorithm~\cite{yata}, implemented in the Yjs framework~\cite{yjs}, applies this idea to shared text and supports offline work. \MT{} uses Yrs~\cite{yrs}, a Rust implementation of Yjs.
+
+\section{Design}
+\label{sec:design}
+
+\MT{} is written in C++17 with the Qt~6 framework and runs on macOS and Linux. Version 0.1.0 comprises about 21\,000 lines of source, not counting third-party code. Figure~\ref{fig:architecture} shows its main components.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\small,node distance=7mm and 8mm,
+  box/.style={draw=black!55,rounded corners=2pt,align=center,minimum height=10mm,text width=33mm,fill=black!2},
+  key/.style={box,fill=teal!12,draw=teal!70!black},
+  arr/.style={-{Stealth[length=2mm]},black!65}]
+\node[box] (ed) {Editors\\and windows};
+\node[key,right=of ed] (dm) {Shared documents\\(one per file)};
+\node[key,right=of dm] (pm) {Document model};
+\node[box,below=of ed] (rv) {Review markers\\and review pane};
+\node[box,below=of dm] (ls) {Live session\\(CRDT per file)};
+\node[box,below=of pm] (ops) {Browsers, checks,\\multi-file operations};
+\node[box,below=of ls] (hub) {Hub};
+\node[box,below=of ops] (jr) {Journal};
+\draw[arr,<->] (ed)--(dm);
+\draw[arr] (dm)--node[above,font=\scriptsize]{text}(pm);
+\draw[arr] (pm)--(ops);
+\draw[arr,<->] (dm)--(ls);
+\draw[arr,<->] (rv)--(dm);
+\draw[arr,<->] (ls)--(hub);
+\draw[arr] (ops)--(jr);
+\end{tikzpicture}
+\caption{Main components of \MT{}. Every window showing a file shares a single in-memory document. The model is built from these documents, and so includes unsaved text.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{A model of the whole document}
+
+Starting from the master file, the parser follows \cmd{input}, \cmd{include}, \cmd{subfile}, \cmd{import} and \cmd{subimport}. It collects:
+\begin{itemize}
+  \item the outline, from parts to paragraphs, with figures and tables placed under their section;
+  \item the tree of included files, noting any that are missing;
+  \item labels and references, citations and bibliography entries;
+  \item each image, with the file it resolves to.
+\end{itemize}
+Every entry records its file and line. Missing files, duplicate labels, undefined references and absent bibliography entries follow directly from these tables and are reported before \LaTeX{} is run.
+
+The parser does not execute \TeX{}. It recognises the commands that define document structure and ignores everything else, which makes it fast enough to rebuild the entire model after a pause in typing.
+
+\subsection{One document, many views}
+
+Each file has a single in-memory document, shared by every tab and window that displays it. Edits, undo history and saved state therefore agree everywhere. The model reads from these shared documents when a file is open and from disk otherwise, so the outline reflects what the author sees rather than what was last saved. Files are saved atomically, and unsaved text is written periodically to a recovery copy.
+
+\subsection{No assumed document size}
+\label{sec:size}
+
+\MT{} has no separate mode for small or large work. A single file is a document whose inclusion tree has one node, and the same browsers, checks and operations apply to it. The number of files and their length are not bounded by the design; the practical bounds are memory and processing time, which we measure in Section~\ref{sec:evaluation}.
+
+What does vary with size is how authors like to organise files. \MT{} supports three layouts. In \emph{Classic}, all figures share one folder, which suits an article. In \emph{Master}, each part and chapter has its own folder with its figures and reference material. In \emph{FreeStyle}, the author arranges the files and \MT{} never moves them. The layout determines where files go during the operations described next.
+
+\subsection{Compilation and preview}
+
+Compilation is delegated to \texttt{latexmk}~\cite{latexmk}. Errors and warnings are linked to their source lines. The PDF appears beside the text, and SyncTeX~\cite{synctex} connects positions in both directions.
+
+\section{Operations on the whole document}
+\label{sec:restructure}
+
+\subsection{Restructuring}
+
+The author restructures a document by dragging parts, chapters and sections within a draft of its tree. Nothing is written during this stage. After every drag, \MT{} compares the draft with the original and lists the steps needed to go from one to the other. The plan is computed as follows.
+\begin{enumerate}
+  \item \textbf{Find what moved.} Among the children of each node, the largest weighted subset still in its original order is taken as fixed, and the remaining items are considered moved. This is a longest-increasing-subsequence problem, and it keeps the number of edits small.
+  \item \textbf{Relocate the text.} Inclusion lines move between files. A heading written inside a larger file can be extracted, with its text, into a file of its own.
+  \item \textbf{Adjust levels.} An item takes the level required by its new position, and all its descendants shift with it. A section promoted to a chapter turns its subsections into sections.
+  \item \textbf{Relocate files.} Where the layout calls for it, folders move with their contents, and figures used only by the moved text accompany it.
+  \item \textbf{Rewrite paths.} Every affected path is updated in every source file, including commented lines, so that inactive material remains usable.
+\end{enumerate}
+If a step cannot be carried out, for example because a file of the same name already exists at the destination, the plan is refused and the reason is shown.
+
+\subsection{Journalled execution}
+
+An accepted plan is applied as a transaction. \MT{} first copies the original of every file whose text will change and writes a journal describing the intended moves. Files and folders are moved through a staging area, which allows exchanges such as two chapters trading places. The new texts are written last. If any step fails, the completed steps are reversed.
+
+The journal also provides undo after success. A single command returns the document to its state before the operation. If files have been edited since, \MT{} warns the author and lists them. When the document is in a Git repository, a commit can also be made before and after.
+
+\subsection{Other operations}
+
+The same mechanism serves every change that spans files:
+\begin{itemize}
+  \item \textbf{Renaming} a file or folder, with every command that refers to it.
+  \item \textbf{Replacing text} throughout the document, with each match shown and individually selectable.
+  \item \textbf{Rebuilding labels} into a systematic form derived from the headings, such as \texttt{eq:Flow:Viscosity:Name}, with all references updated.
+  \item \textbf{Repairing} missing or misplaced files.
+\end{itemize}
+Sharing one plan, one journal and one undo command means that each new operation inherits the same guarantees.
+
+\needspace{13\baselineskip}
+\section{Working with others}
+\label{sec:collab}
+
+\needspace{9\baselineskip}
+\subsection{Suggestions stored in the source}
+
+When change tracking is on, edits become suggestions. Each is written where it occurs, as a comment followed by the proposed text:
+\begin{lstlisting}
+Albert was %From: playing, To: thinking, A: Pruneau, Time: 2026-12-16 19:05
+thinking about physics.
+\end{lstlisting}
+\TeX{} discards the comment together with its line break, so this compiles to ``Albert was thinking about physics.'' The PDF shows the proposed version, while the source retains the original wording, the author and the time. Rejecting the suggestion restores the original. Comments on a passage use the same form.
+
+This representation has useful consequences. No package or companion file is needed. Suggestions are committed, merged and distributed by Git or Subversion like any other text. A co-author using a different editor sees a readable comment.
+
+The format requires some care, because white space is significant in \TeX{}. A deletion at the end of a line must include the line break, or the marker would leave an empty line and start a new paragraph. A suggestion must not begin between a backslash and its command name. \MT{} maintains these rules during editing, hides the markers, and presents the suggestions in a pane beside the text (Figure~\ref{fig:review}).
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/review_window.png}
+\caption{Suggestions and a comment in the review pane, joined to the text they concern. The markers in the source are hidden.}
+\label{fig:review}
+\end{figure}
+
+\subsection{Simultaneous editing}
+
+For live collaboration, each text file is represented by a Yrs document. Authors connect to a \emph{hub}, which holds the shared document, merges incoming changes and relays them. The hub can run inside one author's \MT{} or as a separate program on a computer that stays on, so that co-authors can work when others are absent.
+
+Each author works on a complete local copy. If the connection is lost, editing continues, and changes made on both sides are merged upon reconnection. When a client connects, the two sides exchange summaries of what each already holds, and only the missing changes are sent.
+
+Undo needs particular attention in a shared document. A conventional undo history would let one author revert another's typing. In a live session, undo and redo apply only to the changes made locally.
+
+Suggestions and comments are ordinary text and pass through the live session unchanged. The two forms of collaboration can therefore be combined.
+
+\section{Evaluation}
+\label{sec:evaluation}
+
+Measurements were made with the \MT{} source at commit \texttt{702f636}, compiled in release mode with GCC~13.3 and Qt~6.4.2 under Ubuntu~24.04, on a virtual machine with two cores of a 2.3~GHz Intel Xeon processor. The benchmark programs accompany this paper.
+
+\subsection{Scaling with document size}
+
+We generated synthetic documents from one file to 10\,001 files. Apart from the first, each has chapters in separate folders, with one file per section. Every section contains paragraphs, labelled equations, references, citations and a figure. Table~\ref{tab:scaling} gives the time to build the complete model from files on disk.
+
+\begin{table}[ht]
+\centering
+\caption{Time to build the complete document model. Times are medians of seven runs in one process.}
+\label{tab:scaling}
+\begin{tabular}{rrrrrr}
+\toprule
+Files & Lines & Size (MB) & Labels & References and citations & Time (ms)\\
+\midrule
+1 & 5 & 0.001 & 1 & 1 & 0.02\\
+13 & 305 & 0.03 & 57 & 72 & 0.75\\
+101 & 5\,085 & 0.55 & 910 & 1\,440 & 12\\
+1\,001 & 53\,925 & 5.9 & 9\,640 & 15\,360 & 151\\
+10\,001 & 549\,605 & 60 & 98\,200 & 156\,800 & 3\,545\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A document of 101 files, comparable to a substantial thesis or book, is analysed in 12~ms, and one ten times larger in about 0.15~s. Both are short compared with the 1.2~s pause in typing that triggers an update. The largest case, with more than half a million lines, takes 3.5~s.
+
+\subsection{Consistency and reversibility}
+
+To test restructuring, we applied randomly chosen operations of four kinds: moving a section to another chapter, reordering a chapter, promoting a section to a chapter, and demoting a chapter to a section. After each operation we rebuilt the model and required that no error or warning had appeared and that the numbers of files, labels and references were unchanged. We then undid the operation and compared a SHA-256 digest of all file and folder names and file contents with the digest taken at the start.
+
+\begin{table}[ht]
+\centering
+\caption{Random restructuring operations. The remaining 26 draws left the item where it was. Times are medians; planning includes reading the document.}
+\label{tab:restructure}
+\begin{tabular}{rrrrrrr}
+\toprule
+Files & Applied & Consistent & Exact undo & Plan (ms) & Apply (ms) & Undo (ms)\\
+\midrule
+101 & 975 & 975 & 975 & 23 & 3.2 & 2.0\\
+1\,001 & 199 & 199 & 199 & 251 & 3.3 & 2.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All 1174 operations left a consistent document, and every undo was exact (Table~\ref{tab:restructure}). The time to apply a change hardly depends on the size of the document, since only the affected files are written.
+
+\subsection{Concurrent editing}
+
+An automated test connects several participants to a hub and performs 43 checks. They cover initial synchronisation, simultaneous edits at the same position, undo restricted to local changes, work during a disconnection, and recovery after the hub restarts. All checks passed in five consecutive runs. \todo{Author: add a session with several co-authors on separate computers, reporting delays and experience of use.}
+
+\subsection{Use in practice}
+
+\todo{Author: report on the textbook. Give the number of files, chapters, figures, labels and citations; describe one real restructuring, with the number of files and paths changed; and add at least one short document, such as an article or lecture note, to illustrate the range of sizes.}
+
+\todo{Author: summarise the experience of colleagues using \MT{} on macOS and Ubuntu, and what changed as a result.}
+
+\section{Discussion}
+\label{sec:discussion}
+
+Treating the document as the unit of work changes what an editor can offer. Once files, headings, labels and paths belong to one model, moving a chapter is a single action, and its consequences can be computed rather than remembered. The model needs only a modest subset of \LaTeX{} and does not have to interpret \TeX{} itself.
+
+Reversibility matters as much as automation. Authors are understandably reluctant to let a program move and rewrite their files. The preview, the journal and the exact undo address that reluctance directly, and because every operation shares them, they can be tested once and thoroughly.
+
+Keeping suggestions in the source is a deliberate choice of durability over convenience. The markers must be maintained with care, but they remain readable without \MT{} and will do so for as long as the source itself.
+
+Finally, the results support the decision not to design for one kind of document. The author of a two-page note and the author of a work with thousands of files use the same operations. A document that grows from the first into the second need not change tools on the way.
+
+\section{Conclusion}
+
+We have presented \MT{}, a \LaTeX{} editor built around a model of the whole document. The model supports navigation, checking, and changes that span files, with a preview beforehand and exact undo afterwards. Review information remains in the source, and several authors can write together on machines of their own choosing. Measurements from one file to ten thousand show that a single design can serve documents over a very wide range of sizes.
+
+\section*{Availability}
+The source code is available at \url{https://github.com/cpruneau/MasterTex}. \todo{Author: add the licence, release number and archived version.}
+
+\section*{Use of artificial intelligence}
+\todo{Author: to be completed in your own words. State which tools were used, for which parts of the design, code, tests, documentation and this manuscript, and how the results were reviewed.} Claude (Anthropic) contributed to the \MT{} source code, wrote and ran the benchmarks of Section~\ref{sec:evaluation}, and prepared the first draft of this manuscript.
+
+\bibliographystyle{unsrt}
+\bibliography{refs}
+\end{document}

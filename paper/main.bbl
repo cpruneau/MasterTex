@@ -1,0 +1,79 @@
+\begin{thebibliography}{10}
+
+\bibitem{lamport}
+Leslie Lamport.
+\newblock {\em {\LaTeX}: A Document Preparation System}.
+\newblock Addison-Wesley, 2nd edition, 1994.
+
+\bibitem{texworks}
+Jonathan Kew.
+\newblock {TeXworks}: Lowering the barrier to entry.
+\newblock {\em TUGboat}, 29(3):362--364, 2008.
+
+\bibitem{texstudio}
+{TeXstudio developers}.
+\newblock {TeXstudio} user manual: Background information.
+\newblock \url{https://texstudio-org.github.io/background.html}.
+\newblock Accessed December 2026.
+
+\bibitem{latexworkshop}
+James Yu et~al.
+\newblock {LaTeX Workshop} for {Visual Studio Code}.
+\newblock \url{https://github.com/James-Yu/LaTeX-Workshop}.
+\newblock Accessed December 2026.
+
+\bibitem{overleaf}
+{Overleaf}.
+\newblock Collaborating in {Overleaf}.
+\newblock
+  \url{https://docs.overleaf.com/collaborating/collaborating-in-overleaf}.
+\newblock Accessed December 2026.
+
+\bibitem{latexdiff}
+Frederik Tilmann.
+\newblock latexdiff: Determine and mark up significant differences between
+  {\LaTeX} files.
+\newblock \url{https://ctan.org/pkg/latexdiff}.
+\newblock Accessed December 2026.
+
+\bibitem{crdt}
+Marc Shapiro, Nuno Pregui{\c c}a, Carlos Baquero, and Marek Zawirski.
+\newblock Conflict-free replicated data types.
+\newblock In {\em Stabilization, Safety, and Security of Distributed Systems
+  (SSS 2011)}, volume 6976 of {\em Lecture Notes in Computer Science}, pages
+  386--400. Springer, 2011.
+\newblock doi:10.1007/978-3-642-24550-3\_29.
+
+\bibitem{yata}
+Petru Nicolaescu, Kevin Jahns, Michael Derntl, and Ralf Klamma.
+\newblock Near real-time peer-to-peer shared editing on extensible data types.
+\newblock In {\em Proceedings of the 2016 ACM International Conference on
+  Supporting Group Work}, pages 39--49, 2016.
+\newblock doi:10.1145/2957276.2957310.
+
+\bibitem{yjs}
+Petru Nicolaescu, Kevin Jahns, Michael Derntl, and Ralf Klamma.
+\newblock {Yjs}: A framework for near real-time {P2P} shared editing on
+  arbitrary data types.
+\newblock In {\em Engineering the Web in the Big Data Era (ICWE 2015)}, volume
+  9114 of {\em Lecture Notes in Computer Science}, pages 675--678. Springer,
+  2015.
+\newblock doi:10.1007/978-3-319-19890-3\_55.
+
+\bibitem{yrs}
+{y-crdt contributors}.
+\newblock {Yrs}: {Rust} port of {Yjs}.
+\newblock \url{https://github.com/y-crdt/y-crdt}.
+\newblock Version 0.28.2 used here.
+
+\bibitem{latexmk}
+John Collins.
+\newblock latexmk: Fully automated {\LaTeX} document generation.
+\newblock \url{https://ctan.org/pkg/latexmk}.
+
+\bibitem{synctex}
+J{\'e}r{\^o}me Laurens.
+\newblock Direct and reverse synchronization with {SyncTeX}.
+\newblock {\em TUGboat}, 29(3):365--371, 2008.
+
+\end{thebibliography}
