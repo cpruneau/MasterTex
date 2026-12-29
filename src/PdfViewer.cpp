@@ -436,6 +436,8 @@ PdfViewer::PdfViewer(QWidget *parent) : QWidget(parent)
     button("↻", tr("Reload the PDF"), [this]() { reload(); });
     auto *hint = new QLabel(tr("Cmd-click or double-click → source · hold to magnify"));
     hint->setStyleSheet("color: gray;");
+    hint->setMinimumWidth(1);   // cut off in a narrow pane rather than keeping the pane wide
+    hint->setToolTip(hint->text());
     bar->addWidget(hint);
     lay->addWidget(m_bar);
     m_hideBar.setSingleShot(true);

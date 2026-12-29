@@ -94,7 +94,8 @@ a base `Figures/` → Classic, otherwise FreeStyle).
   to give that file its own window. Close that window, or use View > Dock Editor Back (Shift+Cmd+J),
   to return it to the tabs. Drag an undocked editor onto an edge of the main window to place it side
   by side with the tabs. Menus, shortcuts and the find bar act on whichever editor you are typing in.
-- **PDF pane with SyncTeX**: View (Shift+Cmd+V) shows the PDF inside MasterTex.
+- **PDF pane with SyncTeX**: View (Shift+Cmd+V) shows the PDF inside MasterTex, on the side of the editor
+  chosen in View > PDF Pane Position.
   Cmd-click or double-click in the PDF jumps to that line of the source; Cmd-click in the editor
   (or Tools > Show Cursor Position in PDF, Cmd+Opt+P) scrolls the PDF there and highlights it.
   The pane reloads after each compile and keeps your page. Requires the Qt PDF module
@@ -167,7 +168,7 @@ a base `Figures/` → Classic, otherwise FreeStyle).
   command help, label and citation details, and previews of math (typeset with the book's preamble)
   and figures; optional symbols in place of \alpha, \leq ….
 - **Reviewing** (Review menu, View > Review Pane): Track Changes turns edits into suggestions with
-  author and time; comments on selected text; a review pane left of the editor shows them as bubbles
+  author and time; comments on selected text; a review pane beside the editor (View > Review Pane Position) shows them as bubbles
   joined to the text, with Accept / Reject (undoable), next / previous, accept / reject all. They are
   stored in the .tex file as LaTeX comments (`%From: …, To: …, A: …, Time: …` before the new text),
   so they travel with Git/SVN and the PDF shows the proposed text. See docs/review.html.

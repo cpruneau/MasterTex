@@ -122,6 +122,37 @@ private:
     void createLiveMenu();                 // Collaborate menu (live sessions)
     /** @brief Shows in the status bar who is in the live session. */
     void updateLiveState();                // status bar: who is in the live session
+    /**
+     * @brief Shows the review pane if View > Review Pane is on and the current file is under
+     *        review; hides it otherwise.
+     */
+    void updateReviewPane();
+
+    /**
+     * @brief Puts the review pane on a side of the editor and remembers it.
+     *
+     * @param edge Side of the editor.
+     */
+    void setReviewEdge(Qt::Edge edge);
+
+    /**
+     * @brief Docks the PDF pane on a side of the editor.
+     *
+     * @param edge Side of the editor.
+     */
+    void setPdfEdge(Qt::Edge edge);
+    /** @brief Shares the space between the editor and the docked PDF pane equally. */
+    void halvePdfPane();
+
+    /**
+     * @brief Builds a View submenu with the four sides of the editor.
+     *
+     * @param title Title of the submenu.
+     * @param current Tells which side is in use; asked each time the menu opens.
+     * @param choose Called with the side the user chooses.
+     */
+    QMenu *createEdgeMenu(const QString &title, std::function<Qt::Edge()> current,
+                          std::function<void(Qt::Edge)> choose);
     /** @brief Shows whether changes are tracked in the current file. */
     void updateReviewState();              // Track Changes check mark and status for the current file
     /** @brief Builds the toolbars from the menu actions. */
@@ -455,6 +486,7 @@ private:
     QDockWidget *m_checksDock = nullptr;
     QPointer<ReplaceAllDialog> m_replaceAll;
     QDockWidget *m_pdfDock = nullptr;
+    bool m_pdfHalve = false;   ///< halvePdfPane() when the PDF pane is next shown
     QTreeWidget *m_repetitions = nullptr;
     bool m_viewAfterBuild = false;
     QTimer *m_recompileTimer = nullptr;   ///< Preferences: auto-recompile on save

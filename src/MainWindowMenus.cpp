@@ -22,6 +22,7 @@
 #include "Wizards.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -31,6 +32,7 @@
 #include <QLabel>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QSplitter>
 #include <QMenu>
 #include <QMenuBar>
 #include <QFileDialog>
@@ -46,6 +48,7 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTimer>
 #include <QUrl>
 #include <algorithm>
 
@@ -712,8 +715,19 @@ void MainWindow::createOtherMenus()
 
     m_viewMenu = menuBar()->addMenu(tr("&View"));
     for (QDockWidget *d : findChildren<QDockWidget *>()) m_viewMenu->addAction(d->toggleViewAction());
+    if (m_pdfDock)
+        m_viewMenu->addMenu(createEdgeMenu(tr("PDF Pane Position"), [this]() {
+            switch (dockWidgetArea(m_pdfDock)) {
+            case Qt::TopDockWidgetArea: return Qt::TopEdge;
+            case Qt::BottomDockWidgetArea: return Qt::BottomEdge;
+            case Qt::LeftDockWidgetArea: return Qt::LeftEdge;
+            default: return Qt::RightEdge;
+            }
+        }, [this](Qt::Edge edge) { setPdfEdge(edge); }));
     m_viewMenu->addSeparator();
     m_viewMenu->addAction(m_a["reviewPane"]);
+    m_viewMenu->addMenu(createEdgeMenu(tr("Review Pane Position"), [this]() { return m_review->edge(); },
+                                       [this](Qt::Edge edge) { setReviewEdge(edge); }));
     m_viewMenu->addSeparator();
     m_viewMenu->addAction(act(tr("Undock Editor"), QKeySequence("Ctrl+Shift+U"), [this]() {
         CodeEditor *e = currentEditor();
@@ -891,12 +905,132 @@ void MainWindow::createReviewActions()
     m_a["reviewRemoveComment"] = act(tr("Remove Comment"), QKeySequence(), [this]() { m_review->removeCurrentComment(); });
     auto *pane = act(tr("Review Pane"), QKeySequence("Ctrl+Alt+Shift+R"), []() {});
     pane->setCheckable(true);
-    pane->setChecked(m_review->isVisibleTo(this) || QSettings().value("review/paneVisible", false).toBool());
+    pane->setToolTip(tr("Show the review pane while the current file has suggested changes or comments, or tracks changes"));
+    pane->setChecked(QSettings().value("review/paneVisible", false).toBool());
     connect(pane, &QAction::toggled, this, [this](bool on) {
-        m_review->setVisible(on);
         QSettings().setValue("review/paneVisible", on);
+        updateReviewPane();
+    });
+    connect(pane, &QAction::triggered, this, [this](bool on) {
+        if (on && !m_review->isReviewInProgress())
+            statusBar()->showMessage(tr("No review in this file: the review pane opens when there is a change or "
+                                        "comment, or when Track Changes is on."), 6000);
     });
     m_a["reviewPane"] = pane;
+}
+
+void MainWindow::updateReviewPane()
+{
+    const QAction *pane = m_a.value("reviewPane");
+    m_review->setVisible(pane && pane->isChecked() && m_review->isReviewInProgress());
+}
+
+// ---------------------------------------------------------------------------
+// View > PDF Pane Position and Review Pane Position
+
+QMenu *MainWindow::createEdgeMenu(const QString &title, std::function<Qt::Edge()> current,
+                                  std::function<void(Qt::Edge)> choose)
+{
+    auto *menu = new QMenu(title, this);
+    auto *group = new QActionGroup(menu);
+    const QList<QPair<QString, Qt::Edge>> edges = {{tr("Top"), Qt::TopEdge}, {tr("Right"), Qt::RightEdge},
+                                                   {tr("Bottom"), Qt::BottomEdge}, {tr("Left"), Qt::LeftEdge}};
+    for (const auto &e : edges) {
+        const Qt::Edge edge = e.second;
+        QAction *a = act(e.first, QKeySequence(), [choose, edge]() { choose(edge); });
+        a->setCheckable(true);
+        a->setData(int(edge));
+        group->addAction(a);
+        menu->addAction(a);
+    }
+    // The PDF pane can also be dragged, so look where it is each time.
+    connect(menu, &QMenu::aboutToShow, this, [menu, current]() {
+        const int now = int(current());
+        for (QAction *a : menu->actions()) a->setChecked(a->data().toInt() == now);
+    });
+    return menu;
+}
+
+void MainWindow::setReviewEdge(Qt::Edge edge)
+{
+    const bool row = edge == Qt::TopEdge || edge == Qt::BottomEdge;
+    const bool first = edge == Qt::TopEdge || edge == Qt::LeftEdge;
+    m_review->setEdge(edge);
+    m_centerSplit->setOrientation(row ? Qt::Vertical : Qt::Horizontal);
+    m_centerSplit->insertWidget(first ? 0 : 1, m_review);
+    m_centerSplit->setStretchFactor(m_centerSplit->indexOf(m_review), 0);
+    m_centerSplit->setStretchFactor(m_centerSplit->indexOf(m_tabs), 1);
+    const int pane = row ? 190 : 300;
+    const int length = row ? m_centerSplit->height() : m_centerSplit->width();
+    const int rest = qMax(length - pane, 2 * pane);
+    m_centerSplit->setSizes(first ? QList<int>{pane, rest} : QList<int>{rest, pane});
+    QSettings().setValue("review/paneEdge", int(edge));
+}
+
+void MainWindow::setPdfEdge(Qt::Edge edge)
+{
+    if (!m_pdfDock) return;
+    const bool shown = !m_pdfDock->isHidden();
+    // Qt shares the space out again when a pane moves; the other panes get their sizes back below.
+    QHash<QDockWidget *, QSize> others;
+    for (QDockWidget *d : findChildren<QDockWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (d != m_pdfDock && !d->isFloating() && !d->visibleRegion().isEmpty()) others.insert(d, d->size());
+    if (m_pdfDock->isFloating()) m_pdfDock->setFloating(false);
+    removeDockWidget(m_pdfDock);   // hides it
+    // Above or below, the pane is as wide as the editor: the side panes keep their full height.
+    setCorner(Qt::TopLeftCorner, edge == Qt::TopEdge ? Qt::LeftDockWidgetArea : Qt::TopDockWidgetArea);
+    setCorner(Qt::TopRightCorner, edge == Qt::TopEdge ? Qt::RightDockWidgetArea : Qt::TopDockWidgetArea);
+    setCorner(Qt::BottomLeftCorner, edge == Qt::BottomEdge ? Qt::LeftDockWidgetArea : Qt::BottomDockWidgetArea);
+    setCorner(Qt::BottomRightCorner, edge == Qt::BottomEdge ? Qt::RightDockWidgetArea : Qt::BottomDockWidgetArea);
+    switch (edge) {
+    case Qt::TopEdge:
+        addDockWidget(Qt::TopDockWidgetArea, m_pdfDock, Qt::Vertical);
+        break;
+    case Qt::LeftEdge:   // between the Files and Structure panes and the editor
+        addDockWidget(Qt::LeftDockWidgetArea, m_pdfDock, Qt::Horizontal);
+        break;
+    case Qt::BottomEdge:   // between the editor and the Messages and Checks panes
+        addDockWidget(Qt::BottomDockWidgetArea, m_pdfDock, Qt::Vertical);
+        if (!m_messagesDock->isFloating() && dockWidgetArea(m_messagesDock) == Qt::BottomDockWidgetArea) {
+            const QList<QDockWidget *> tabs = tabifiedDockWidgets(m_messagesDock);
+            splitDockWidget(m_pdfDock, m_messagesDock, Qt::Vertical);
+            for (QDockWidget *d : tabs) tabifyDockWidget(m_messagesDock, d);
+            m_messagesDock->raise();
+        }
+        break;
+    default:
+        addDockWidget(Qt::RightDockWidgetArea, m_pdfDock);
+        break;
+    }
+    m_pdfDock->setVisible(shown);
+    m_pdfHalve = !shown;   // a hidden pane gets its size when it is shown
+    // Once the new layout is in place
+    QTimer::singleShot(0, this, [this, others, shown]() {
+        QList<QDockWidget *> side, below;
+        QList<int> widths, heights;
+        for (auto it = others.cbegin(); it != others.cend(); ++it) {
+            const Qt::DockWidgetArea area = dockWidgetArea(it.key());
+            const bool column = area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea;
+            (column ? side : below) << it.key();
+            (column ? widths : heights) << (column ? it.value().width() : it.value().height());
+        }
+        resizeDocks(side, widths, Qt::Horizontal);
+        resizeDocks(below, heights, Qt::Vertical);
+        if (shown) halvePdfPane();
+        QSettings().setValue("window/state", saveState());   // new windows follow
+    });
+}
+
+void MainWindow::halvePdfPane()
+{
+    m_pdfHalve = false;
+    QTimer::singleShot(0, this, [this]() {
+        if (m_pdfDock->isHidden() || m_pdfDock->isFloating()) return;
+        const Qt::DockWidgetArea area = dockWidgetArea(m_pdfDock);
+        const bool row = area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea;
+        const QSize both = m_pdfDock->size() + centralWidget()->size();
+        resizeDocks({m_pdfDock}, {(row ? both.height() : both.width()) / 2}, row ? Qt::Vertical : Qt::Horizontal);
+    });
 }
 
 void MainWindow::updateReviewState()
@@ -911,6 +1045,7 @@ void MainWindow::updateReviewState()
         a->setChecked(on);
     }
     if (m_trackLabel) m_trackLabel->setText(on ? tr("Tracking changes") : QString());
+    updateReviewPane();
     if (!model) return;
     m_trackConn = connect(model, &Review::Model::trackingChanged, this, &MainWindow::updateReviewState);
     // The first time a file with suggestions or comments is shown, show the pane too.

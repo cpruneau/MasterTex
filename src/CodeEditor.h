@@ -192,6 +192,7 @@ public:
         int position;
         QColor color;
         bool current;
+        bool fromRight = false;   ///< the pane is right of the editor, not left
     };
 
     /**

@@ -2,11 +2,13 @@
 
 /**
  * @file ReviewPane.h
- * @brief The pane left of the editor that shows suggested changes and comments as bubbles (View >
+ * @brief The pane beside the editor that shows suggested changes and comments as bubbles (View >
  *        Review Pane).
  *
- * Each bubble stands beside the line it belongs to, with a line drawn from the bubble to the place
- * in the text (the editor draws the part over the text). A change shows the old and new text, its
+ * The pane can stand on any side of the editor (View > Review Pane Position). Above or below the
+ * editor, the bubbles form a row in the order of the text, which scrolls sideways. Left or right of
+ * it, each bubble stands beside the line it belongs to, with a line drawn from the bubble to the
+ * place in the text (the editor draws the part over the text). A change shows the old and new text, its
  * author and time, and Accept / Reject; a comment shows its text with Remove. The bubble of the
  * change at the cursor is the current one: highlighted, and always shown. A new comment opens a
  * bubble with a text box and Post / Cancel.
@@ -19,6 +21,7 @@
 
 class CodeEditor;
 class QLabel;
+class QScrollBar;
 class ReviewBubble;
 namespace Review { class Model; }
 
@@ -42,6 +45,21 @@ public:
     /** @brief The editor shown, or nullptr. */
     CodeEditor *editor() const { return m_editor; }
 
+    /**
+     * @brief Tells the pane on which side of the editor it stands.
+     *
+     * @param edge Side of the editor.
+     */
+    void setEdge(Qt::Edge edge);
+    /** @brief The side of the editor the pane stands on. */
+    Qt::Edge edge() const { return m_edge; }
+
+    /**
+     * @brief True if the current file is under review: it has changes or comments, its changes are
+     *        tracked, or a comment is being written.
+     */
+    bool isReviewInProgress() const;
+
     // Review menu and toolbar
     /** @brief Goes to the next item, starting again after the last. */
     void gotoNext();
@@ -61,7 +79,7 @@ public:
     void removeCurrentComment();
 
     /** @brief The size proposed for the pane. */
-    QSize sizeHint() const override { return {300, 400}; }
+    QSize sizeHint() const override { return isRow() ? QSize(600, 190) : QSize(300, 400); }
 
 signals:
     /**
@@ -70,6 +88,8 @@ signals:
      * @param text Message.
      */
     void message(const QString &text);
+    /** @brief isReviewInProgress() may have changed. */
+    void reviewStateChanged();
 
 protected:
     /**
@@ -100,11 +120,31 @@ protected:
      */
     void hideEvent(QHideEvent *e) override;
 
+    /**
+     * @brief Scrolls the row of bubbles.
+     *
+     * @param e Event.
+     */
+    void wheelEvent(QWheelEvent *e) override;
+
 private:
     /** @brief Requests a new layout shortly. */
     void scheduleLayout();
     /** @brief Places the bubbles beside their lines without overlaps. */
     void relayout();
+    /** @brief Places the bubbles in a row, for a pane above or below the editor. */
+    void relayoutRow();
+    /** @brief True if the pane is above or below the editor. */
+    bool isRow() const { return m_edge == Qt::TopEdge || m_edge == Qt::BottomEdge; }
+
+    /**
+     * @brief Fills a bubble with an item and connects its buttons.
+     *
+     * @param b Bubble.
+     * @param index Index of the item.
+     * @param isCurrent True if it is the item at the cursor.
+     */
+    void fillBubble(ReviewBubble *b, int index, bool isCurrent);
     /** @brief Index of the item at the editor's cursor, or -1. */
     int currentIndex() const;     // the item at the editor's cursor, or -1
 
@@ -124,6 +164,9 @@ private:
     ReviewBubble *m_draft = nullptr;
     QTextCursor m_draftRange;
     QLabel *m_empty;
+    Qt::Edge m_edge = Qt::LeftEdge;
+    QScrollBar *m_scroll;               ///< scrolls the row of bubbles
+    int m_shownSlot = -1;               ///< place in the row last scrolled into view
     QTimer m_layoutTimer;
     /** @brief A line from a bubble to the edge of the pane. */
     struct Line {

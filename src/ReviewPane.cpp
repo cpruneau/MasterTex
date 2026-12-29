@@ -18,8 +18,10 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QTextBlock>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <climits>
 #include <algorithm>
 #include <functional>
@@ -75,6 +77,7 @@ public:
         m_head = new QLabel;
         m_body = new QLabel;
         m_body->setWordWrap(true);
+        m_body->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         m_body->setTextFormat(Qt::RichText);
         m_body->setTextInteractionFlags(Qt::NoTextInteraction);
         m_text = new QPlainTextEdit;
@@ -112,16 +115,18 @@ public:
      *
      * @param it Item to show.
      * @param isCurrent True if it is the item at the cursor.
+     * @param line Line number to show, or 0 for none.
      */
-    void showItem(const Review::Item &it, bool isCurrent)
+    void showItem(const Review::Item &it, bool isCurrent, int line)
     {
         current = isCurrent;
         color = Review::color(it.author);
         setFonts();
         m_text->hide();
+        QString when = QLocale().toString(it.time.date(), QLocale::ShortFormat) + " " + it.time.toString("HH:mm");
+        if (line > 0) when += " · " + tr("line %1").arg(line);
         m_head->setText(QString("<span style='color:%1'><b>%2</b></span> &nbsp;<span style='color:gray'>%3</span>")
-                            .arg(color.name(), it.author.toHtmlEscaped(),
-                                 QLocale().toString(it.time.date(), QLocale::ShortFormat) + " " + it.time.toString("HH:mm")));
+                            .arg(color.name(), it.author.toHtmlEscaped(), when));
         const QString c = color.name();
         QString body;
         if (!it.valid) {
@@ -173,7 +178,30 @@ public:
      *
      * @param width Width of the bubble.
      */
-    int heightFor(int width) const { return layout()->totalHeightForWidth(width); }
+    int heightFor(int width)
+    {
+        m_body->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_body->setToolTip(QString());
+        return layout()->totalHeightForWidth(width);
+    }
+
+    /**
+     * @brief Cuts the text so that the buttons stay visible; the whole text is then in the tooltip.
+     *
+     * @param width Width of the bubble.
+     * @param limit Largest height allowed.
+     * @return Height of the bubble.
+     */
+    int fitHeight(int width, int limit)
+    {
+        const int h = heightFor(width);
+        if (h <= limit || m_body->isHidden()) return qMin(h, limit);
+        const QMargins m = layout()->contentsMargins();
+        const int body = m_body->heightForWidth(width - m.left() - m.right());
+        m_body->setMaximumHeight(qMax(m_body->fontMetrics().height(), body - (h - limit)));
+        m_body->setToolTip(m_body->text());
+        return limit;
+    }
 
 protected:
     /** @brief Draws the rounded frame in the author's color. */
@@ -244,10 +272,32 @@ ReviewPane::ReviewPane(QWidget *parent) : QWidget(parent)
     m_empty->setWordWrap(true);
     m_empty->setAlignment(Qt::AlignCenter);
     m_empty->setStyleSheet("color: gray;");
+    m_scroll = new QScrollBar(Qt::Horizontal, this);
+    m_scroll->hide();
+    connect(m_scroll, &QScrollBar::valueChanged, this, &ReviewPane::scheduleLayout);
     m_layoutTimer.setSingleShot(true);
     m_layoutTimer.setInterval(0);
     connect(&m_layoutTimer, &QTimer::timeout, this, &ReviewPane::relayout);
     connect(Preferences::instance(), &Preferences::changed, this, &ReviewPane::scheduleLayout);
+}
+
+void ReviewPane::setEdge(Qt::Edge edge)
+{
+    m_edge = edge;
+    m_shownSlot = -1;
+    if (isRow()) {
+        setMinimumSize(0, 130);
+    } else {
+        setMinimumSize(180, 0);
+        m_scroll->hide();
+    }
+    updateGeometry();
+    scheduleLayout();
+}
+
+bool ReviewPane::isReviewInProgress() const
+{
+    return m_draft || (m_editor && m_model && (m_model->tracking() || !m_model->items().isEmpty()));
 }
 
 void ReviewPane::setEditor(CodeEditor *editor)
@@ -261,12 +311,16 @@ void ReviewPane::setEditor(CodeEditor *editor)
     m_model = editor ? Review::Model::of(editor->document()) : nullptr;
     if (editor) {
         m_connections << connect(m_model, &Review::Model::changed, this, &ReviewPane::scheduleLayout)
+                      << connect(m_model, &Review::Model::changed, this, &ReviewPane::reviewStateChanged)
+                      << connect(m_model, &Review::Model::trackingChanged, this, &ReviewPane::reviewStateChanged)
                       << connect(editor->verticalScrollBar(), &QScrollBar::valueChanged, this, &ReviewPane::scheduleLayout)
                       << connect(editor, &QPlainTextEdit::cursorPositionChanged, this, &ReviewPane::scheduleLayout)
                       << connect(editor, &QPlainTextEdit::blockCountChanged, this, &ReviewPane::scheduleLayout)
                       << connect(editor, &QObject::destroyed, this, [this]() { setEditor(nullptr); });
     }
+    m_shownSlot = -1;
     scheduleLayout();
+    emit reviewStateChanged();
 }
 
 void ReviewPane::scheduleLayout()
@@ -292,6 +346,18 @@ void ReviewPane::hideEvent(QHideEvent *e)
     if (m_editor) m_editor->setReviewLinks({});
 }
 
+void ReviewPane::wheelEvent(QWheelEvent *e)
+{
+    if (!isRow() || m_scroll->isHidden()) {
+        QWidget::wheelEvent(e);
+        return;
+    }
+    const QPoint pixels = e->pixelDelta(), angle = e->angleDelta();
+    const QPoint d = pixels.isNull() ? angle / 2 : pixels;
+    m_scroll->setValue(m_scroll->value() - (qAbs(d.x()) > qAbs(d.y()) ? d.x() : d.y()));
+    e->accept();
+}
+
 int ReviewPane::currentIndex() const
 {
     if (!m_editor || !m_model) return -1;
@@ -307,11 +373,18 @@ void ReviewPane::relayout()
     const int width = qMax(120, this->width() - margin - connector);
     if (!m_editor || !m_model || !isVisible()) {
         for (ReviewBubble *b : m_bubbles) b->hide();
+        m_scroll->hide();
         m_empty->setVisible(isVisible());
         m_empty->setGeometry(rect().adjusted(16, 16, -16, -16));
         update();
         return;
     }
+    if (isRow()) {
+        relayoutRow();
+        return;
+    }
+    const bool right = m_edge == Qt::RightEdge;
+    const int left = right ? connector : margin;
     const auto &items = m_model->items();
     const int current = currentIndex();
     QWidget *view = m_editor->viewport();
@@ -355,21 +428,10 @@ void ReviewPane::relayout()
             b = m_draft;
         } else {
             b = m_bubbles[pool++];
-            const int index = e.item;
-            b->item = index;
-            b->showItem(items[index], index == current);
-            const bool valid = items[index].valid;
-            const bool change = items[index].kind == Review::Item::Change;
-            b->onFirst = [this, index, change, valid]() {
-                if (!m_model) return;
-                if (change && valid) m_model->accept(index);
-                else m_model->removeComment(index);
-            };
-            b->onSecond = [this, index]() { if (m_model) m_model->reject(index); };
-            b->onClick = [this, index]() { go(index); };
+            fillBubble(b, e.item, e.item == current);
         }
         const int h = b->heightFor(width);
-        boxes << QRect(margin, e.y - 14, width, h);
+        boxes << QRect(left, e.y - 14, width, h);
         used << b;
     }
     for (int k = 1; k < boxes.size(); ++k)
@@ -393,8 +455,16 @@ void ReviewPane::relayout()
         const bool isCurrent = e.item < 0 || e.item == current;
         if (beside && e.y >= 0 && e.y <= height()) {
             const qreal by = qBound<qreal>(boxes[k].top() + 10, e.y, boxes[k].bottom() - 10);
-            m_lines << Line{QPointF(boxes[k].right() + 1, by), QPointF(this->width(), e.y), b->color, isCurrent};
-            links << CodeEditor::ReviewLink{e.position, b->color, isCurrent};
+            m_lines << Line{QPointF(right ? boxes[k].left() : boxes[k].right() + 1, by),
+                            QPointF(right ? 0 : this->width(), e.y), b->color, isCurrent};
+            int position = e.position;
+            if (right) {   // point at the end of the text, or of its first line on the screen
+                QTextCursor c(m_editor->document());
+                c.setPosition(position);
+                c.movePosition(QTextCursor::EndOfLine);
+                position = qMin(c.position(), e.item < 0 ? m_draftRange.selectionEnd() : qMax(position, items[e.item].re));
+            }
+            links << CodeEditor::ReviewLink{position, b->color, isCurrent, right};
         }
     }
     for (int k = pool; k < m_bubbles.size(); ++k) m_bubbles[k]->hide();
@@ -402,6 +472,81 @@ void ReviewPane::relayout()
     m_empty->setGeometry(rect().adjusted(16, 16, -16, -16));
     m_editor->setReviewLinks(links);
     update();
+}
+
+void ReviewPane::relayoutRow()
+{
+    const int gap = 8;
+    const int width = 270;
+    const auto &items = m_model->items();
+    const int current = currentIndex();
+    // The comment being written stands where it will stay once posted.
+    int draftSlot = -1;
+    if (m_draft && !m_draftRange.isNull()) {
+        draftSlot = 0;
+        while (draftSlot < items.size() && items[draftSlot].rs <= m_draftRange.selectionStart()) ++draftSlot;
+    }
+    const int count = int(items.size()) + (draftSlot >= 0 ? 1 : 0);
+
+    const int total = gap + count * (width + gap);
+    const bool scrolls = total > this->width();
+    const int bar = scrolls ? m_scroll->sizeHint().height() : 0;
+    {
+        QSignalBlocker block(m_scroll);
+        m_scroll->setRange(0, qMax(0, total - this->width()));
+        m_scroll->setPageStep(this->width());
+        m_scroll->setSingleStep(40);
+        // Bring the current bubble into view when another one becomes current.
+        const int slot = draftSlot >= 0 ? draftSlot : current;
+        if (slot >= 0 && slot != m_shownSlot) {
+            const int x = gap + slot * (width + gap);
+            if (x - gap < m_scroll->value()) m_scroll->setValue(x - gap);
+            else if (x + width + gap > m_scroll->value() + this->width()) m_scroll->setValue(x + width + gap - this->width());
+        }
+        m_shownSlot = slot;
+    }
+    m_scroll->setGeometry(0, height() - bar, this->width(), bar);
+    m_scroll->setVisible(scrolls);
+
+    // Only the bubbles in view are filled, so that a long review stays fast.
+    int pool = 0;
+    for (int slot = 0; slot < count; ++slot) {
+        const int x = gap + slot * (width + gap) - m_scroll->value();
+        const bool draft = slot == draftSlot;
+        if (!draft && (x + width < 0 || x > this->width())) continue;
+        ReviewBubble *b = m_draft;
+        if (!draft) {
+            const int index = draftSlot >= 0 && slot > draftSlot ? slot - 1 : slot;
+            if (pool == m_bubbles.size()) m_bubbles << new ReviewBubble(this);
+            b = m_bubbles[pool++];
+            fillBubble(b, index, index == current && !m_draft);
+        }
+        b->setGeometry(x, gap, width, b->fitHeight(width, height() - bar - 2 * gap));
+        b->show();
+    }
+    for (int k = pool; k < m_bubbles.size(); ++k) m_bubbles[k]->hide();
+    m_scroll->raise();
+    m_empty->setVisible(count == 0);
+    m_empty->setGeometry(rect().adjusted(16, 16, -16, -16));
+    m_editor->setReviewLinks({});   // no lines to the text from here: bubbles give line numbers
+    update();
+}
+
+void ReviewPane::fillBubble(ReviewBubble *b, int index, bool isCurrent)
+{
+    const Review::Item &it = m_model->items()[index];
+    const int position = it.isDeletion() || !it.valid ? it.ls : it.rs;
+    b->item = index;
+    b->showItem(it, isCurrent, isRow() ? m_editor->document()->findBlock(position).blockNumber() + 1 : 0);
+    const bool valid = it.valid;
+    const bool change = it.kind == Review::Item::Change;
+    b->onFirst = [this, index, change, valid]() {
+        if (!m_model) return;
+        if (change && valid) m_model->accept(index);
+        else m_model->removeComment(index);
+    };
+    b->onSecond = [this, index]() { if (m_model) m_model->reject(index); };
+    b->onClick = [this, index]() { go(index); };
 }
 
 void ReviewPane::paintEvent(QPaintEvent *e)
@@ -414,10 +559,11 @@ void ReviewPane::paintEvent(QPaintEvent *e)
         c.setAlpha(l.current ? 230 : 120);
         p.setPen(QPen(c, l.current ? 1.6 : 1.0));
         // out of the bubble, then across to the line of the text
-        const qreal bend = l.from.x() + 7;
+        const qreal side = l.to.x() < l.from.x() ? -1 : 1;
+        const qreal bend = l.from.x() + side * 7;
         QPainterPath path(l.from);
         path.lineTo(bend, l.from.y());
-        path.lineTo(bend + 6, l.to.y());
+        path.lineTo(bend + side * 6, l.to.y());
         path.lineTo(l.to);
         p.setBrush(Qt::NoBrush);
         p.drawPath(path);
@@ -537,6 +683,7 @@ void ReviewPane::startComment()
         if (!m_model->addComment(a, b, text.trimmed(), &why)) emit message(why);
     };
     m_draft->onSecond = [this]() { finishDraft(); };
+    emit reviewStateChanged();
     scheduleLayout();
     relayout();
     m_draft->textBox()->setFocus();
@@ -552,4 +699,5 @@ void ReviewPane::finishDraft()
     }
     m_draftRange = QTextCursor();
     scheduleLayout();
+    emit reviewStateChanged();
 }

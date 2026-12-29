@@ -878,6 +878,7 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
     }
     // Lines from the review pane cross the gutter.
     for (const ReviewLink &l : m_reviewLinks) {
+        if (l.fromRight) continue;   // that line does not cross the gutter
         QTextCursor c(document());
         c.setPosition(qBound(0, l.position, document()->characterCount() - 1));
         if (!c.block().isVisible()) continue;
@@ -2211,6 +2212,14 @@ void CodeEditor::paintReview()
         QColor col = l.color;
         col.setAlpha(l.current ? 230 : 120);
         p.setPen(QPen(col, l.current ? 1.6 : 1.0));
+        if (l.fromRight) {
+            const qreal x = qMin<qreal>(area.width() - 6, r.left() + 3);
+            p.drawLine(QPointF(x + 5, y), QPointF(area.width(), y));
+            p.setPen(Qt::NoPen);
+            p.setBrush(col);
+            p.drawPolygon(QPolygonF{QPointF(x, y), QPointF(x + 6, y - 3.5), QPointF(x + 6, y + 3.5)});
+            continue;
+        }
         const qreal x = qMax<qreal>(6, r.left() - 2);
         p.drawLine(QPointF(0, y), QPointF(x - 5, y));
         p.setPen(Qt::NoPen);

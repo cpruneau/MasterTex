@@ -178,16 +178,18 @@ MainWindow::MainWindow(const QString &projectMaster, QWidget *parent) : QMainWin
     auto *centralLayout = new QVBoxLayout(central);
     centralLayout->setContentsMargins(0, 0, 0, 0);
     centralLayout->setSpacing(0);
-    // Review pane (View > Review Pane) left of the editor
+    // Review pane (View > Review Pane) beside the editor, shown while the current file is under review
     m_review = new ReviewPane;
     m_centerSplit = new QSplitter(Qt::Horizontal);
     m_centerSplit->setChildrenCollapsible(false);
     m_centerSplit->setHandleWidth(1);
     m_centerSplit->addWidget(m_review);
     m_centerSplit->addWidget(m_tabs);
-    m_centerSplit->setStretchFactor(1, 1);
-    m_centerSplit->setSizes({300, 900});
-    m_review->setVisible(QSettings().value("review/paneVisible", false).toBool());
+    m_review->hide();
+    const int edge = QSettings().value("review/paneEdge", int(Qt::LeftEdge)).toInt();
+    setReviewEdge(edge == Qt::TopEdge || edge == Qt::RightEdge || edge == Qt::BottomEdge ? Qt::Edge(edge) : Qt::LeftEdge);
+    // Queued: posting a comment ends the draft just before the comment is there.
+    connect(m_review, &ReviewPane::reviewStateChanged, this, &MainWindow::updateReviewPane, Qt::QueuedConnection);
     connect(m_review, &ReviewPane::message, this, [this](const QString &t) { statusBar()->showMessage(t, 5000); });
     centralLayout->addWidget(m_centerSplit, 1);
     centralLayout->addWidget(m_findBar);
@@ -418,6 +420,7 @@ void MainWindow::createDocks()
     addDockWidget(Qt::RightDockWidgetArea, m_pdfDock);
     resizeDocks({m_pdfDock}, {620}, Qt::Horizontal);
     m_pdfDock->hide();
+    connect(m_pdfDock, &QDockWidget::visibilityChanged, this, [this](bool on) { if (on && m_pdfHalve) halvePdfPane(); });
 #endif
 
     // Messages: issues + build log
