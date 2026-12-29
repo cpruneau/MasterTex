@@ -1,0 +1,59 @@
+% Comparison of MasterTex with other LaTeX editors.
+% Use: \input{comparison} in Section 2 (sec:related). References are in refs.bib.
+% Checked 29 December 2026 against the documentation, and where public the source
+% code, of the versions named in the caption. Check again before submission.
+\newcommand{\full}{$\bullet$}
+\newcommand{\partly}{$\circ$}
+\newcommand{\none}{--}
+
+\paragraph{Comparison.} Table~\ref{tab:comparison} compares \MT{} with five editors: the desktop program TeXstudio, the LaTeX Workshop extension of Visual Studio Code, the TeXiFy IDEA plugin for IntelliJ~\cite{texify}, the online editor Overleaf, and Oleafly~\cite{oleafly}, a recent open-source editor. Most of the individual functions exist elsewhere. Several editors show the outline of a document spread over many files, TeXiFy IDEA and Oleafly update the paths that point to a renamed file, and Overleaf and Oleafly offer simultaneous editing with suggested changes. Two properties distinguish \MT{}. First, restructuring is a single operation on the whole document: files, folders, figures, heading levels and paths change together, after a preview, and can be restored exactly. Second, suggestions and comments are kept in the \LaTeX{} source itself, and so remain with the text outside the editor.
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\caption{\MT{} and other \LaTeX{} editors, according to their documentation in December 2026: TeXstudio~4.9.10~\cite{texstudio,texstudioedit}, LaTeX Workshop~10.21 in Visual Studio Code~\cite{latexworkshop,vscode}, TeXiFy IDEA~1.1.2 in IntelliJ IDEA~\cite{texify,intellij}, the Overleaf online service~\cite{overleaf,overleafoffline} and Oleafly~0.6.0 (beta)~\cite{oleafly}. \full~provided; \partly~provided in part; \none~not found in the documentation.}
+\label{tab:comparison}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \MT{} & TeX- & LaTeX & TeXiFy & Over- & Oleafly\\
+ & & studio & Workshop & IDEA & leaf & \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{The document as a whole}}\\
+Outline across all included files & \full & \full & \full & \full & \partly$^{a}$ & \full\\
+Sections rearranged by command or dragging & \full & \partly$^{b}$ & \partly$^{b}$ & \partly$^{c}$ & \none & \partly$^{d}$\\
+Paths updated when a file is renamed & \full & \none & \none & \full & \none & \full\\
+Labels changed together with references & \full & \partly$^{e}$ & \none & \full & \none & \full\\
+Restructuring of files, folders, figures and & & & & & & \\
+\quad headings as one previewed, reversible step & \full & \none & \none & \none & \none & \none\\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Working together}}\\
+Suggested changes to accept or reject & \full & \none & \none & \none & \full$^{f}$ & \full$^{g}$\\
+Suggestions kept in the \LaTeX{} source & \full & \none & \none & \none & \none & \none\\
+Simultaneous editing & \full & \full$^{h}$ & \partly$^{i}$ & \none & \full & \full\\
+Offline edits merged on reconnection & \full & \partly$^{j}$ & \none & \none & \partly$^{k}$ & \full\\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Environment}}\\
+Editor pane in a window of its own & \full & \none & \full & \full & \none & \partly$^{l}$\\
+Windows version & \none & \full & \full & \full & \full$^{m}$ & \full\\
+Usable in a browser & \none & \none & \none & \none & \full & \full\\
+\bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\begin{minipage}{0.97\linewidth}\footnotesize
+$^{a}$\,Open file only.
+$^{b}$\,Heading levels; TeXstudio also cuts and pastes whole sections.
+$^{c}$\,Moves a section to a file of its own.
+$^{d}$\,Order and level, within a file.
+$^{e}$\,Through a replacement in all uses of the label.
+$^{f}$\,Paid plans.
+$^{g}$\,In projects shared through its server.
+$^{h}$\,With the separate program Teamtype, on macOS and Linux.
+$^{i}$\,Experimental, through Live Share.
+$^{j}$\,Teamtype reconnects by itself; the merging of longer offline work is not described.
+$^{k}$\,The open file, for up to 2 or 10 minutes depending on the plan.
+$^{l}$\,Split editor, and one window per project.
+$^{m}$\,In the browser.
+\end{minipage}
+\end{table}
